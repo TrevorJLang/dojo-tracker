@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101827">
+  <meta name="description" content="Private training tracker with camera-assisted repetition counting.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <title>Dojo Tracker</title>
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <p class="eyebrow">PERSONAL TRAINING</p>
+      <h1>Dojo Tracker</h1>
+    </div>
+    <span class="privacy">Saved on this device</span>
+  </header>
+
+  <main>
+    <section class="panel setup">
+      <div class="section-heading">
+        <div><p class="eyebrow">SESSION</p><h2>Push-ups</h2></div>
+        <span id="cameraStatus" class="status">Camera off</span>
+      </div>
+      <div class="video-wrap">
+        <video id="camera" playsinline muted></video>
+        <canvas id="overlay"></canvas>
+        <div id="videoMessage" class="video-message">
+          <strong>Camera preview</strong>
+          <span>Start the camera to check your position.</span>
+        </div>
+      </div>
+      <p class="hint">Position your iPhone low to the floor, in landscape orientation, side-on to you. Keep your head, shoulders, hips, elbows and wrists visible. Use good lighting.</p>
+      <div class="controls">
+        <button id="cameraButton" class="button secondary">Start camera</button>
+        <button id="sessionButton" class="button primary" disabled>Start session</button>
+      </div>
+    </section>
+
+    <section class="stats-grid">
+      <article class="stat"><span class="stat-label">CURRENT SET</span><strong id="setReps">0</strong><small>reps</small></article>
+      <article class="stat"><span class="stat-label">SESSION TOTAL</span><strong id="totalReps">0</strong><small>reps</small></article>
+      <article class="stat"><span class="stat-label">SETS</span><strong id="setCount">0</strong><small>completed</small></article>
+    </section>
+
+    <section class="panel">
+      <div class="section-heading"><div><p class="eyebrow">LIVE TRACKING</p><h2 id="activityState">Ready when you are</h2></div><span id="poseStatus" class="status muted">Waiting for camera</span></div>
+      <div class="live-row">
+        <div><span class="stat-label">Last detected movement</span><strong id="angleValue">—</strong></div>
+        <div><span class="stat-label">Rest / inactivity</span><strong id="restValue">—</strong></div>
+      </div>
+      <div class="controls compact">
+        <button id="finishSetButton" class="button secondary" disabled>Finish set</button>
+        <button id="finishSessionButton" class="button danger" disabled>Finish session</button>
+      </div>
+      <p class="hint">This is an early camera-counting prototype. It estimates repetitions from your elbow movement; check the count against your actual reps.</p>
+    </section>
+
+    <section class="panel">
+      <div class="section-heading"><div><p class="eyebrow">AUDIO</p><h2>Milestone announcements</h2></div></div>
+      <label class="toggle"><input id="audioEnabled" type="checkbox" checked><span>Speak milestone counts</span></label>
+      <label class="field-label" for="milestones">Announce at (comma-separated reps)</label>
+      <input id="milestones" class="text-input" value="10,20,30,40,50,60,70,80,90,100">
+    </section>
+
+    <section class="panel">
+      <div class="section-heading"><div><p class="eyebrow">TRAINING LOG</p><h2>Recent sessions</h2></div><button id="exportButton" class="text-button">Export CSV</button></div>
+      <div id="history" class="history-empty">Your completed sessions will appear here.</div>
+      <button id="clearHistoryButton" class="text-button subtle">Clear local history</button>
+    </section>
+  </main>
+
+  <footer>Dojo Tracker · Early prototype · Your training data stays in this browser</footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
