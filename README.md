@@ -1,4 +1,4 @@
-# Dojo Tracker — v0.6.1
+# Dojo Tracker — v0.6.2
 
 This is an early, private-use Progressive Web App (PWA) prototype. It currently attempts camera-assisted push-up, squat and crunch repetition counting using MediaPipe Pose Landmarker.
 
@@ -102,3 +102,9 @@ Validated using synthetic movement tests, a mocked delayed speech engine, and nu
 
 ## v0.6.1 — Crunch depth tolerance
 Allow up to 2 degrees of projected hip-angle shortfall only if shoulder lift exceeds the selected minimum by at least 0.05 torso lengths. Existing lift minimum, return requirement, camera, audio, other exercise algorithms and storage remain unchanged. This addresses borderline rejections observed in the first real crunch test; the recorded rejection measurements pass the revised depth condition, but another camera test is required to confirm counting.
+
+## v0.6.2 — Crunch reference and return
+- Settle the lying reference before the first lift, then lock it until the set ends or tracking/reference resets. Do not drift toward partially lifted positions during a set.
+- At levels 1–8 accept up to 4 degrees of projected angle shortfall only if shoulder lift exceeds the minimum by at least 0.04 torso lengths; at levels 9–10 retain the 2-degree angle margin. Both descent and return checks remain necessary.
+- Treat a measured return close to both resting references as a valid return, rather than failing an otherwise deep attempt on a narrowly missed recovery percentage.
+- All other exercise algorithms, settings, set completion and speech behavior remain unchanged.

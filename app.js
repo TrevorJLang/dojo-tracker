@@ -4,7 +4,7 @@ const $ = (id) => document.getElementById(id);
 const video = $("camera"), canvas = $("overlay"), ctx = canvas.getContext("2d");
 const STORAGE_KEY = "dojoTrackerSessionsV1";
 const DIAG_KEY = "dojoTrackerDiagnosticV3";
-const VERSION = "0.6.1";
+const VERSION = "0.6.2";
 const AUDIO_INTERVAL_KEY = "dojoTrackerAudioInterval";
 let audioInterval = 1;
 const STRICTNESS_KEY="dojoTrackerPushupStrictness", FAIL_AUDIO_KEY="dojoTrackerAnnounceFailures";
@@ -14,7 +14,7 @@ let exercise="pushups", squatHeightSmooth=null, squatPeak=null, squatOutlierSinc
 const exerciseName=(value=exercise)=>value==="crunches"?"Crunches":value==="squats"?"Squats":"Push-ups";
 const CRUNCH_STRICTNESS_KEY="dojoTrackerCrunchStrictness";
 const strictnessKey=()=>exercise==="crunches"?CRUNCH_STRICTNESS_KEY:exercise==="squats"?SQUAT_STRICTNESS_KEY:STRICTNESS_KEY;
-let crunchLiftSmooth=null,crunchGeometrySince=0;
+let crunchLiftSmooth=null,crunchGeometrySince=0,crunchReferenceLocked=false;
 const exercisePosition=()=>exercise==="crunches"?"crunch position, lying on your back with knees bent":exercise==="squats"?"standing position":"push-up position";
 let report=null, lastReport=null, lastSampleAt=0, countdownUntil=0, countdownSpoken=0;
 let positionReady=false, readySince=0, lostSince=0, lossAnnounced=false;
@@ -33,7 +33,7 @@ function poseStatus(text, detected=false) {
   el.classList.toggle("detected",detected);
 }
 function setStatus(text, pose="") { $("cameraStatus").textContent=text; if(pose) poseStatus(pose); }
-function resetMovement(){phase="waiting";angleSmooth=null;top=null;bottom=null;downAt=0;sideLock=null;returnPeak=null;missingSideAt=0;squatHeightSmooth=null;squatPeak=null;squatOutlierSince=0;crunchLiftSmooth=null;crunchGeometrySince=0;}
+function resetMovement(){phase="waiting";angleSmooth=null;top=null;bottom=null;downAt=0;sideLock=null;returnPeak=null;missingSideAt=0;squatHeightSmooth=null;squatPeak=null;squatOutlierSince=0;crunchLiftSmooth=null;crunchGeometrySince=0;crunchReferenceLocked=false;}
 function resetReadiness(){resetMovement();positionReady=false;readySince=0;lostSince=0;lossAnnounced=false;lastValidAt=0;}
 function diagnosticEvent(type,detail={},target=report){
   if(target&&$("recordDiagnostics").checked&&target.events.length<6000){
@@ -318,24 +318,28 @@ function trackCrunch(c,now){
   const flex=top.a-c.a,lift=c.h-top.h;
   if(phase==="up"){
     if(flex>=7&&lift>=.075){
-      phase="down";downAt=now;bottom={...c};
+      phase="down";downAt=now;bottom={...c};crunchReferenceLocked=true;
       diagnosticEvent("crunch_lift",{flex:rounded(flex),lift:rounded(lift)});return "crunch_lift";
     }
-    // Only adapt while close to the reference, not during a slow lift.
-    if(c.lying&&Math.abs(flex)<5&&Math.abs(lift)<.05){top.a=top.a*.96+c.a*.04;top.h=top.h*.96+c.h*.04;}
+    // Settle the initial lying reference, then lock it for this set.
+    if(!crunchReferenceLocked&&c.lying&&Math.abs(flex)<5&&Math.abs(lift)<.05){top.a=top.a*.96+c.a*.04;top.h=top.h*.96+c.h*.04;}
     return "waiting_for_crunch_lift";
   }
   if(!bottom)return "waiting_for_lying";
   if(c.a<bottom.a&&c.h>=bottom.h-.035||c.h>bottom.h&&c.a<=bottom.a+3)bottom={...c};
   const depth=top.a-bottom.a,travel=bottom.h-top.h;
   const minDepth=10+(strictness-1)*2.5,minLift=.10+(strictness-1)*.025;
-  // A near-threshold projected angle can pass only with corroborating
-  // extra shoulder lift (5% of torso length); keep the return rule intact.
-  const deep=travel>=minLift&&(depth>=minDepth||(depth>=minDepth-2&&travel>=minLift+.05));
+  // Shoulder lift is an independent corroborating signal. A modest
+  // projected angle shortfall is permitted only with extra lift.
+  // The strictest settings retain the narrower tolerance.
+  const margin=strictness>=9?2:4;
+  const deep=travel>=minLift&&(depth>=minDepth||(depth>=minDepth-margin&&travel+1e-9>=minLift+.04));
   const recovery= .68+(strictness-1)*.021;
   const angleReturn=c.a-bottom.a,heightReturn=bottom.h-c.h;
-  const returned=c.lying&&angleReturn>=Math.max(5,depth*recovery)&&heightReturn>=Math.max(.05,travel*recovery)&&(flex<7||lift<.075);
-  const nearBase=c.lying&&Math.abs(flex)<=5&&Math.abs(lift)<=.06;
+  const nearBase=c.lying&&Math.abs(flex)<=6.8&&Math.abs(lift)<=.074;
+  // If both measurements are already near the starting reference, it is
+  // a valid return even if one excursion fraction is narrowly short.
+  const returned=nearBase||c.lying&&angleReturn>=Math.max(5,depth*recovery)&&heightReturn>=Math.max(.05,travel*recovery)&&(flex<7||lift<.075);
   // A real (but shallow) curl fails only once it returns; a hold or a
   // tracking interruption is not an attempt or a failure.
   if(now-downAt>=170&&(!lastCountAt||now-lastCountAt>=300)&&(deep&&returned||nearBase)){
@@ -828,7 +832,7 @@ function updateReportStatus(){
 }
 async function exportReport(){
   if(!lastReport)return;
-  const file=new File([JSON.stringify(lastReport,null,2)],"dojo-tracker-test-v061.json",{type:"application/json"});
+  const file=new File([JSON.stringify(lastReport,null,2)],"dojo-tracker-test-v062.json",{type:"application/json"});
   try{if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file],title:"Dojo Tracker test report"});return;}}catch(e){if(e.name==="AbortError")return;}
   const url=URL.createObjectURL(file),a=document.createElement("a");a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
 }
