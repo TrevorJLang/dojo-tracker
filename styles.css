@@ -49,3 +49,5 @@ footer{padding:2px 12px 12px}
  .topbar{padding-top:8px}
  .stat strong{font-size:26px}
 }
+#diagnosticStatus{overflow-wrap:anywhere}
+#exportDiagnostics{width:100%}

@@ -7,13 +7,13 @@
   <meta name="description" content="Private training tracker with camera-assisted repetition counting.">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=0.2">
+  <link rel="stylesheet" href="styles.css?v=0.3">
   <title>Dojo Tracker</title>
 </head>
 <body>
   <header class="topbar">
     <div>
-      <p class="eyebrow">PROTOTYPE 0.2</p>
+      <p class="eyebrow">PROTOTYPE 0.3</p>
       <h1>Dojo Tracker</h1>
     </div>
     <span class="privacy">Saved on this device</span>
@@ -34,7 +34,7 @@
         </div>
       </div>
       <p id="poseStatus" class="tracking-status" role="status">Waiting for camera</p>
-      <p class="hint framing">Phone upright, low to the floor, side-on. Fit your whole body in the preview, including feet. Use good lighting.</p>
+      <p class="hint framing">Phone upright, low to the floor, side-on. Fit your whole body in the preview. After starting the session, wait for the spoken readiness cue.</p>
       <div class="controls">
         <button id="cameraButton" class="button secondary">Start camera</button>
         <button id="sessionButton" class="button primary" disabled>Start session</button>
@@ -50,7 +50,7 @@
     <section class="panel live-panel">
       <div class="section-heading"><div><p class="eyebrow">LIVE TRACKING</p><h2 id="activityState">Ready when you are</h2></div></div>
       <div class="live-row">
-        <div><span class="stat-label">Last detected movement</span><strong id="angleValue">—</strong></div>
+        <div><span class="stat-label">Elbow angle</span><strong id="angleValue">—</strong></div>
         <div><span class="stat-label">Rest / inactivity</span><strong id="restValue">—</strong></div>
       </div>
       <div class="controls compact">
@@ -63,11 +63,20 @@
 
     <details class="panel extras"><summary>Audio settings</summary>
       <div class="section-heading"><div><p class="eyebrow">AUDIO</p><h2>Milestone announcements</h2></div></div>
-      <label class="toggle"><input id="audioEnabled" type="checkbox" checked><span>Speak milestone counts</span></label>
+      <label class="toggle"><input id="audioEnabled" type="checkbox" checked><span>Speak feedback and counts</span></label>
+      <label class="toggle"><input id="everyRep" type="checkbox" checked><span>Speak every rep (test mode)</span></label>
       <label class="field-label" for="milestones">Announce at (comma-separated reps)</label>
       <input id="milestones" class="text-input" value="10,20,30,40,50,60,70,80,90,100">
       <button id="testAudio" class="button secondary audio-test">Test audio</button>
-      <p class="hint">You will hear body detected once per camera start, set totals and the selected milestones when audio is on.</p>
+      <p class="hint">When audio is on, listen for body detection, countdown, push-up readiness, tracking loss and set totals. Turn off test mode to hear only milestones.</p>
+    </details>
+
+    <details class="panel extras" id="diagnosticPanel"><summary>Test report and tracking overlay</summary>
+      <label class="toggle"><input id="showOverlay" type="checkbox" checked><span>Show tracked joints</span></label>
+      <label class="toggle"><input id="recordDiagnostics" type="checkbox" checked><span>Record numeric tracking diagnostics</span></label>
+      <p id="diagnosticStatus" class="hint" role="status">Start a session to record a test report.</p>
+      <button id="exportDiagnostics" class="button secondary audio-test" disabled>Export test report</button>
+      <p class="hint">Report contains movement measurements and rejection reasons, not photos or video. It stays on this device until you choose to share it.</p>
     </details>
 
     <details class="panel extras"><summary>Training history and CSV export</summary>
@@ -77,8 +86,8 @@
     </details>
   </main>
 
-  <footer>Dojo Tracker · v0.2 · Your training data stays in this browser</footer>
+  <footer>Dojo Tracker · v0.3 · Your training data stays in this browser</footer>
 
-  <script type="module" src="app.js?v=0.2"></script>
+  <script type="module" src="app.js?v=0.3"></script>
 </body>
 </html>
