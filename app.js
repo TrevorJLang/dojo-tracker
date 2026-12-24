@@ -4,13 +4,13 @@ const $ = (id) => document.getElementById(id);
 const video = $("camera"), canvas = $("overlay"), ctx = canvas.getContext("2d");
 const STORAGE_KEY = "dojoTrackerSessionsV1";
 const DIAG_KEY = "dojoTrackerDiagnosticV3";
-const VERSION = "0.5.1";
+const VERSION = "0.5.2";
 const AUDIO_INTERVAL_KEY = "dojoTrackerAudioInterval";
 let audioInterval = 1;
 const STRICTNESS_KEY="dojoTrackerPushupStrictness", FAIL_AUDIO_KEY="dojoTrackerAnnounceFailures";
 let strictness=5, failedTotal=0;
 const SQUAT_STRICTNESS_KEY="dojoTrackerSquatStrictness", EXERCISE_KEY="dojoTrackerExercise";
-let exercise="pushups", squatHeightSmooth=null, squatPeak=null;
+let exercise="pushups", squatHeightSmooth=null, squatPeak=null, squatOutlierSince=0;
 const exerciseName=(value=exercise)=>value==="squats"?"Squats":"Push-ups";
 const exercisePosition=()=>exercise==="squats"?"standing position":"push-up position";
 let report=null, lastReport=null, lastSampleAt=0, countdownUntil=0, countdownSpoken=0;
@@ -30,7 +30,7 @@ function poseStatus(text, detected=false) {
   el.classList.toggle("detected",detected);
 }
 function setStatus(text, pose="") { $("cameraStatus").textContent=text; if(pose) poseStatus(pose); }
-function resetMovement(){phase="waiting";angleSmooth=null;top=null;bottom=null;downAt=0;sideLock=null;returnPeak=null;missingSideAt=0;squatHeightSmooth=null;squatPeak=null;}
+function resetMovement(){phase="waiting";angleSmooth=null;top=null;bottom=null;downAt=0;sideLock=null;returnPeak=null;missingSideAt=0;squatHeightSmooth=null;squatPeak=null;squatOutlierSince=0;}
 function resetReadiness(){resetMovement();positionReady=false;readySince=0;lostSince=0;lossAnnounced=false;lastValidAt=0;}
 function diagnosticEvent(type,detail={},target=report){
   if(target&&$("recordDiagnostics").checked&&target.events.length<6000){
@@ -246,14 +246,41 @@ function onPose(result, now=Date.now()){
 const squatSides=[[11,23,25,27],[12,24,26,28]];
 function measureSquatSide(p,ids){
   const [shoulder,hip,knee,ankle]=ids;
-  if(!ids.every(i=>visible(p[i],.38)))return null;
-  const sp=point(p[shoulder]),hp=point(p[hip]),kp=point(p[knee]),ap=point(p[ankle]);
+  // Head, arms and shoulders are not required. A reliably visible leg is
+  // enough, but do not infer an invisible hip, knee or ankle.
+  const legIds=[hip,knee,ankle];
+  if(!legIds.every(i=>visible(p[i],.38)))return null;
+  const hp=point(p[hip]),kp=point(p[knee]),ap=point(p[ankle]);
   const thigh=Math.hypot(hp.x-kp.x,hp.y-kp.y),shin=Math.hypot(kp.x-ap.x,kp.y-ap.y),length=thigh+shin;
-  const torso=Math.hypot(sp.x-hp.x,sp.y-hp.y);
-  if(length<video.videoWidth*.10||Math.min(thigh,shin)<length*.25||torso<video.videoWidth*.035)return null;
+  if(length<video.videoWidth*.10||Math.min(thigh,shin)<length*.25)return null;
+  const sp=visible(p[shoulder],.38)?point(p[shoulder]):null;
+  const torso=sp?Math.hypot(sp.x-hp.x,sp.y-hp.y):0;
+  const upperVisible=!!sp&&torso>=video.videoWidth*.035;
   const kneeAngle=angle(hp,kp,ap),height=(ap.y-hp.y)/length;
-  const upright=(hp.y-sp.y)/torso>.20&&height>.20;
-  return {ids,score:ids.reduce((n,i)=>n+p[i].visibility,0)/ids.length,a:kneeAngle,h:height,len:length,ax:ap.x,ay:ap.y,upright,standing:upright&&kneeAngle>=145&&height>=.77};
+  // Use the existing torso check when possible. With the upper body cropped,
+  // the leg must still reach a standing reference before any squat can count.
+  const upright=height>.20&&(!upperVisible||(hp.y-sp.y)/torso>.20);
+  return {ids,score:legIds.reduce((n,i)=>n+p[i].visibility,0)/legIds.length+(upperVisible?.01:0),a:kneeAngle,h:height,len:length,ax:ap.x,ay:ap.y,upperVisible,upright,standing:upright&&kneeAngle>=145&&height>=.77};
+}
+function squatGeometry(m,now){
+  if(!top||phase==="waiting"){squatOutlierSince=0;return {status:null,footShift:0,scaleShift:0};}
+  const footShift=Math.hypot(m.ax-top.ax,m.ay-top.ay)/top.len;
+  const scaleShift=Math.abs(m.len-top.len)/top.len;
+  // Some low-angle joint estimates wander during a squat. Tolerate moderate
+  // changes in descent/ascent, but require a return to the original stance.
+  // Very large changes are ignored before smoothing, not treated as failures.
+  const nearStanding=m.a>=top.a-8&&m.h>=top.h-.035;
+  const excessive=footShift>.22||scaleShift>.34||(nearStanding&&(footShift>.15||scaleShift>.28));
+  if(excessive){
+    if(!squatOutlierSince)squatOutlierSince=now;
+    if(now-squatOutlierSince>=240){
+      diagnosticEvent("squat_reference_reset",{footShift:rounded(footShift),scaleShift:rounded(scaleShift)});
+      resetMovement();return {status:"foot_or_scale_changed",footShift,scaleShift};
+    }
+    return {status:"squat_geometry_hold",footShift,scaleShift};
+  }
+  squatOutlierSince=0;
+  return {status:null,footShift,scaleShift};
 }
 function onSquatPose(result,now){
   ctx.clearRect(0,0,canvas.width,canvas.height);
@@ -262,7 +289,7 @@ function onSquatPose(result,now){
   const p=result.landmarks[0],sides=squatSides.map(ids=>measureSquatSide(p,ids));
   if(!bodyAnnounced&&p.some((pt,i)=>[11,12,23,24].includes(i)&&visible(pt,.5))){bodyAnnounced=true;speak("Body detected");}
   const usable=sides.filter(m=>m?.upright);
-  const metrics={exercise:"squats",visibility:squatSides.map(ids=>ids.map(i=>rounded(p[i]?.visibility))),legs:sides.map(m=>m?{a:rounded(m.a),h:rounded(m.h),standing:m.standing}:null)};
+  const metrics={exercise:"squats",visibility:squatSides.map(ids=>ids.map(i=>rounded(p[i]?.visibility))),legs:sides.map(m=>m?{a:rounded(m.a),h:rounded(m.h),standing:m.standing,upperVisible:m.upperVisible,len:rounded(m.len)}:null)};
   if(!usable.length){drawPose(p);poseStatus("Stand side-on with hips, knees and feet visible");$("angleValue").textContent="—";if(inSession)trackingLoss(now,"squat_position_unavailable",metrics);return;}
   let m=usable.find(x=>x.ids[0]===sideLock);
   if(m)missingSideAt=0;
@@ -278,6 +305,9 @@ function onSquatPose(result,now){
   if(lastValidAt&&now-lastValidAt>GAP_MS)resetReadiness();
   sideLock=m.ids[0];lastValidAt=now;lostSince=0;
   drawPose(p,m.ids);
+  const geometry=inSession?squatGeometry(m,now):{status:null,footShift:0,scaleShift:0};
+  const movementMetrics={...metrics,footShift:rounded(geometry.footShift),scaleShift:rounded(geometry.scaleShift),upperVisible:m.upperVisible};
+  if(geometry.status){diagnosticSample(now,geometry.status,movementMetrics);return;}
   angleSmooth=angleSmooth===null?m.a:angleSmooth*.30+m.a*.70;
   squatHeightSmooth=squatHeightSmooth===null?m.h:squatHeightSmooth*.30+m.h*.70;
   $("angleValue").textContent=Math.round(angleSmooth)+"°";
@@ -291,7 +321,7 @@ function onSquatPose(result,now){
   }
   const current={a:angleSmooth,h:squatHeightSmooth,ax:m.ax,ay:m.ay,len:m.len,standing:m.standing};
   const status=trackSquat(current,now);
-  diagnosticSample(now,status,{...metrics,side:sideLock,angle:rounded(current.a),height:rounded(current.h),top:top?{a:rounded(top.a),h:rounded(top.h)}:null,strictness});
+  diagnosticSample(now,status,{...movementMetrics,side:sideLock,angle:rounded(current.a),height:rounded(current.h),top:top?{a:rounded(top.a),h:rounded(top.h)}:null,strictness});
 }
 function trackSquat(c,now){
   if(phase==="waiting"){
@@ -299,11 +329,6 @@ function trackSquat(c,now){
     return "waiting_for_standing";
   }
   if(!top){resetMovement();return "waiting_for_standing";}
-  // A step, camera shift or large change in projected scale invalidates
-  // the reference instead of inventing a rep from changing landmarks.
-  if(Math.hypot(c.ax-top.ax,c.ay-top.ay)>top.len*.13||Math.abs(c.len-top.len)>top.len*.25){
-    resetMovement();return "foot_or_scale_changed";
-  }
   const flex=top.a-c.a,drop=top.h-c.h;
   if(phase==="up"){
     if(flex>=12&&drop>=.025||flex>=20&&drop>=.014){
@@ -325,8 +350,9 @@ function trackSquat(c,now){
   // Completion relative to the user's own standing angle, not a forced
   // absolute lockout. Require both knee and hip recovery.
   const tolerance=12-(strictness-1)*.7;
-  const returned=c.a>=top.a-tolerance&&c.h>=top.h-(.042-(strictness-1)*.002)&&rise>=10&&lift>=.018&&rise>=range*.72&&lift>=depth*.70;
-  const reversed=squatPeak&&squatPeak.a-bottom.a>=15&&squatPeak.h-bottom.h>=.035&&now-squatPeak.ms>=90&&squatPeak.a-c.a>=12&&squatPeak.h-c.h>=.025;
+  const sameStance=Math.hypot(c.ax-top.ax,c.ay-top.ay)<=top.len*.15&&Math.abs(c.len-top.len)<=top.len*.28;
+  const returned=sameStance&&c.a>=top.a-tolerance&&c.h>=top.h-(.042-(strictness-1)*.002)&&rise>=10&&lift>=.018&&rise>=range*.72&&lift>=depth*.70;
+  const reversed=sameStance&&squatPeak&&Math.hypot(squatPeak.ax-top.ax,squatPeak.ay-top.ay)<=top.len*.15&&squatPeak.a-bottom.a>=15&&squatPeak.h-bottom.h>=.035&&now-squatPeak.ms>=90&&squatPeak.a-c.a>=12&&squatPeak.h-c.h>=.025;
   if(now-downAt>=220&&(!lastCountAt||now-lastCountAt>=350)&&(returned||reversed)){
     const pass=deep&&returned;
     const detail={exercise,strictness,range:rounded(range),depth:rounded(depth),rise:rounded(rise),lift:rounded(lift),angleNeeded:rounded(angleNeeded),depthNeeded:rounded(depthNeeded),method:returned?"standing_return":"reversal"};
@@ -558,18 +584,17 @@ function classifyFraming(result){
   const p=result.landmarks?.[0];
   if(!p)return {code:"no_body",text:"Move into the camera view."};
   const inFrame=i=>visible(p[i],.38);
-  const head=[0,7,8].some(inFrame);
-  const legs=[[11,23,25,27],[12,24,26,28]].find(ids=>ids.every(inFrame));
   const nearEdge=i=>p[i]&&(p[i].x<.025||p[i].x>.975||p[i].y<.025||p[i].y>.975);
-  // Require only one reliable side for side-on framing; do not require both.
+  // Squats need one reliable leg only. Never ask the user to move back
+  // just because the head or shoulders are outside the picture.
   if(exercise==="squats"){
-    if(!head)return {code:"head_missing",text:"Head not fully visible. Check the top of the frame."};
-    if(![27,28].some(inFrame))return {code:"feet_missing",text:"Feet not fully visible. Check the bottom of the frame."};
-    if(!legs)return {code:"legs_missing",text:"Keep hips, knees and feet in view, side on."};
-    const headPoint=[0,7,8].find(inFrame);
-    if(nearEdge(headPoint)||legs.some(nearEdge))return {code:"near_edge",text:"Body near the edge of the frame. Try a wider view if available."};
-    const measured=measureSquatSide(p,legs);
-    if(measured?.standing)return {code:"ready",text:"Standing body in view."};
+    const candidates=squatSides.filter(ids=>ids.slice(1).every(inFrame)).map(ids=>measureSquatSide(p,ids)).filter(Boolean);
+    const measured=candidates.filter(m=>m.standing&&!m.ids.slice(1).some(nearEdge)).sort((a,b)=>b.score-a.score)[0];
+    if(measured)return {code:"ready",text:"Legs in view. Ready to start session."};
+    const legs=candidates.sort((a,b)=>b.score-a.score)[0]?.ids;
+    if(![27,28].some(inFrame))return {code:"feet_missing",text:"Keep an ankle in view. Check the bottom of the frame."};
+    if(!legs)return {code:"legs_missing",text:"Keep one hip, knee and ankle in view, side on."};
+    if(legs.slice(1).some(nearEdge))return {code:"near_edge",text:"Leg near the edge of the frame. Adjust your position slightly."};
     return {code:"stand",text:"Stand side on to the camera."};
   }
   // Push-up camera positioning can be judged after the user gets down.
@@ -678,7 +703,7 @@ function updateReportStatus(){
 }
 async function exportReport(){
   if(!lastReport)return;
-  const file=new File([JSON.stringify(lastReport,null,2)],"dojo-tracker-test-v051.json",{type:"application/json"});
+  const file=new File([JSON.stringify(lastReport,null,2)],"dojo-tracker-test-v052.json",{type:"application/json"});
   try{if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file],title:"Dojo Tracker test report"});return;}}catch(e){if(e.name==="AbortError")return;}
   const url=URL.createObjectURL(file),a=document.createElement("a");a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
 }
@@ -715,7 +740,7 @@ function selectExercise(value){
   $("angleValue").textContent="—";
   $("settingsName").textContent=exercise==="squats"?"Squat settings":"Push-up settings";
   $("strictnessName").textContent=exercise==="squats"?"Squat strictness":"Push-up strictness";
-  $("framingHint").textContent=exercise==="squats"?"Phone upright, side-on, with your whole standing body including feet in view. Wait for the spoken readiness cue.":"Phone upright, low to the floor, side-on. Fit your whole body in the preview. After starting the session, wait for the spoken readiness cue.";
+  $("framingHint").textContent=exercise==="squats"?"Phone upright, low and side-on. Keep one hip, knee and ankle in view; head and shoulders may be outside the frame. Wait for the spoken readiness cue.":"Phone upright, low to the floor, side-on. Fit your whole body in the preview. After starting the session, wait for the spoken readiness cue.";
   $("activityState").textContent="Ready when you are";
   strictness=5;
   try{setStrictness(localStorage.getItem(exercise==="squats"?SQUAT_STRICTNESS_KEY:STRICTNESS_KEY)??5);localStorage.setItem(EXERCISE_KEY,exercise);}catch(e){setStrictness(5);}

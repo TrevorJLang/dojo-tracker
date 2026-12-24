@@ -1,4 +1,4 @@
-# Dojo Tracker — v0.5.1
+# Dojo Tracker — v0.5.2
 
 This is an early, private-use Progressive Web App (PWA) prototype. It currently attempts camera-assisted push-up and squat repetition counting using MediaPipe Pose Landmarker.
 
@@ -39,7 +39,7 @@ For testing on an iPhone, the app must be served over HTTPS. A free static hosti
 6. Improve backup/export and offline model availability.
 
 ## Updating an existing GitHub Pages installation
-Extract the ZIP and upload the eight files inside the dojo_tracker folder into the existing repository root, replacing the old files. Commit changes and wait for Pages to deploy. Open the existing web address; close and reopen the Home Screen app if necessary. Confirm the header says PROTOTYPE 0.5.1. Do not clear Safari data or remove the app simply to force a refresh; this can erase local history. Export a CSV before updating if you have records to protect. No new paid services are required.
+Extract the ZIP and upload the eight files inside the dojo_tracker folder into the existing repository root, replacing the old files. Commit changes and wait for Pages to deploy. Open the existing web address; close and reopen the Home Screen app if necessary. Confirm the header says PROTOTYPE 0.5.2. Do not clear Safari data or remove the app simply to force a refresh; this can erase local history. Export a CSV before updating if you have records to protect. No new paid services are required.
 
 ## Scope
 Push-up and squat counting are implemented as selectable single-exercise sessions. Crunches, automatic activity transitions, circuits and kata recognition remain future work. The push-up detector needs real iPhone testing, especially floor-level portrait framing, body visibility, repetition accuracy and speech.
@@ -77,3 +77,11 @@ Validated using synthetic movement tests, a mocked delayed speech engine, and nu
 - Camera settings display actual video dimensions, orientation, and zoom availability. Reports include requested format, returned video/track dimensions, screen orientation, zoom status, and recent pre-session framing statuses, but not device identifiers, labels, images or video.
 - Stable, rate-limited audio guidance before the session helps check standing head/feet visibility and framing. No new announcements interrupt an active session. Both counting algorithms and the 12-second inactivity timer remain unchanged.
 - Tested with mocked media APIs, synthetic movement tests and the full v0.5 regression suite. Real iPhone camera format/zoom capabilities and reduced standing distance remain to be verified.
+
+
+## v0.5.2 — lower-body squat framing and tracking stability
+- Squats can use one visible hip, knee and ankle. Head and upper body no longer need to be inside the image; if shoulder/torso landmarks are confidently visible, the original upright-position check still applies. Start in a standing position and wait for readiness. Keep the hip visible at the top of the movement and the ankle visible at the bottom of the image.
+- Pre-session guidance now checks only the relevant leg landmarks, with a small frame-edge margin, and says “Legs in view. Ready to start session.” when standing leg landmarks are visible.
+- Moderate foot/scale variation during a squat is tolerated; excessive changes are held briefly rather than immediately resetting. A sustained change resets the standing reference. An accepted repetition must return near the original stance. Invisible joints are not inferred. Reports now include normalized foot displacement, scale variation, upper-body visibility, hold status and reference-reset events.
+- Existing push-up algorithm, squat strictness range/depth thresholds, audio and 12-second inactivity rule are retained. Camera preferences and local training history are retained.
+- Synthetic tests cover cropped upper body, full and shallow squats, moderate ankle jitter, transient larger geometry spikes, sustained repositioning, tracking loss and previous regressions. The real diagnostic report did not include per-frame foot coordinates so the previous missed squat cycles cannot be fully replayed. Actual closer-distance recognition depends on whether the pose model can detect the visible leg on the iPhone. No claim of guaranteed reduced distance.
