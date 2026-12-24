@@ -4,7 +4,7 @@ const $ = (id) => document.getElementById(id);
 const video = $("camera"), canvas = $("overlay"), ctx = canvas.getContext("2d");
 const STORAGE_KEY = "dojoTrackerSessionsV1";
 const DIAG_KEY = "dojoTrackerDiagnosticV3";
-const VERSION = "0.7";
+const VERSION = "0.7.1";
 const AUDIO_INTERVAL_KEY = "dojoTrackerAudioInterval";
 let audioInterval = 1;
 const STRICTNESS_KEY="dojoTrackerPushupStrictness", FAIL_AUDIO_KEY="dojoTrackerAnnounceFailures";
@@ -25,7 +25,6 @@ function resetAutoCandidate(){autoCandidate=null;autoCandidateSince=0;autoUncert
 function refreshAutoLevels(){for(const e of EXERCISES){autoLevels[e]=getLevel(e);const [input,label]=autoLevelControls[e];$(input).value=String(autoLevels[e]);$(label).textContent=autoLevels[e];}}
 function lockAutoLevels(lock){for(const e of EXERCISES)$(autoLevelControls[e][0]).disabled=lock;}
 function setAutoLevel(e,value){if(session)return;const n=Number(value);if(!Number.isInteger(n)||n<1||n>10)return;autoLevels[e]=n;try{localStorage.setItem(strictnessKey(e),String(n));}catch(e){}const [input,label]=autoLevelControls[e];$(input).value=String(n);$(label).textContent=n;}
-function historyBreakdown(s){const counts=emptyExerciseTotals();for(const set of s.sets??[]){if(!EXERCISES.includes(set.exercise))continue;const c=counts[set.exercise];c.reps+=Number(set.reps)||0;c.failed+=Number(set.failed)||0;c.sets++;}return EXERCISES.filter(e=>counts[e].sets).map(e=>exerciseName(e)+" "+counts[e].reps+" ("+counts[e].sets+" sets"+(counts[e].failed?", "+counts[e].failed+" failed":"")+")").join(" · ");}
 
 let crunchLiftSmooth=null,crunchGeometrySince=0,crunchReferenceLocked=false;
 const exercisePosition=()=>exercise==="crunches"?"crunch position, lying on your back with knees bent":exercise==="squats"?"standing position":"push-up position";
@@ -849,7 +848,7 @@ loadCameraPrefs();
 for(const id of ["cameraFormat","cameraSource","preferWide","positionAudio"])$(id).addEventListener("change",saveCameraPrefs);
 async function startCamera(){
   if(starting||stream)return;
-  saveCameraPrefs();starting=true; $("cameraButton").disabled=true;lockCameraSettings(true);resetFraming();
+  saveCameraPrefs();starting=true; $("settingsNav").disabled=true;$("cameraButton").disabled=true;lockCameraSettings(true);resetFraming();
   // Speak from this direct tap to initialise audio on browsers that require interaction.
   speak("Starting camera");
   try{
@@ -867,7 +866,7 @@ async function startCamera(){
     console.error(e); stopCamera();
     poseStatus("Camera/model unavailable");
     alert("Could not start camera tracking. Check camera permissions, internet and HTTPS. Details: "+e.message);
-  }finally{starting=false;$("cameraButton").disabled=false;}
+  }finally{starting=false;$("cameraButton").disabled=false;$("settingsNav").disabled=!!session;}
 }
 function detectLoop(){
   if(!stream) return;
@@ -895,8 +894,58 @@ function togglePause(){
   $("restValue").textContent=paused?"Paused":"Waiting";
   speak(paused?"Session paused":"Session resumed");
 }
+let visiblePage="workout";
+function showPage(page){
+  if(page!=="settings"&&page!=="workout")return;
+  if(page==="settings"&&(session||starting))return; // Don't hide live controls in a session.
+  if(page==="settings"&&stream)stopCamera(); // iOS may suspend a hidden preview; stop it intentionally.
+  visiblePage=page;
+  $("workoutPage").hidden=page!=="workout";$("settingsPage").hidden=page!=="settings";
+  $("settingsNav").hidden=page==="settings";
+  if(page==="settings")renderHistory();
+  if(typeof window.scrollTo==="function")window.scrollTo(0,0);
+  const next=page==="settings"?$("workoutNav"):$("settingsNav");
+  next.focus?.({preventScroll:true});
+}
+function numberOrZero(value){const n=Number(value);return Number.isFinite(n)&&n>=0?n:0;}
+function durationText(start,end){
+  const ms=Date.parse(end)-Date.parse(start);
+  if(!Number.isFinite(ms)||ms<0)return "—";
+  const seconds=Math.round(ms/1000),h=Math.floor(seconds/3600),m=Math.floor(seconds/60)%60,sec=seconds%60;
+  return (h?h+"h ":"")+m+"m "+String(sec).padStart(2,"0")+"s";
+}
+function reportExercise(set,record){
+  const value=set.exercise??record.exercise??"pushups";
+  return EXERCISES.includes(value)?value:null;
+}
+function sessionReportMarkup(record){
+  const rows=Array.isArray(record.sets)?record.sets:[];
+  const grouped=new Map();
+  const details=rows.map((set,i)=>{
+    const key=reportExercise(set,record),name=key?exerciseName(key):"Unclassified";
+    if(!grouped.has(name))grouped.set(name,{sets:0,reps:0,failed:0,known:true});
+    const g=grouped.get(name);g.sets++;g.reps+=numberOrZero(set.reps);
+    if(Number.isFinite(set.failed))g.failed+=numberOrZero(set.failed);else g.known=false;
+    return `<tr><td>${i+1}</td><td>${name}</td><td>${numberOrZero(set.reps)}</td><td>${Number.isFinite(set.failed)?numberOrZero(set.failed):"—"}</td></tr>`;
+  }).join("");
+  // Preserve the older stored totals even if records have incomplete set data.
+  const total=Number.isFinite(record.totalReps)?numberOrZero(record.totalReps):[...grouped.values()].reduce((n,g)=>n+g.reps,0);
+  const count=Number.isFinite(record.totalSets)?numberOrZero(record.totalSets):rows.length;
+  const failed=Number.isFinite(record.totalFailed)?numberOrZero(record.totalFailed):null;
+  const summary=[...grouped.entries()].map(([name,g])=>`<tr><td>${name}</td><td>${g.sets}</td><td>${g.reps}</td><td>${g.known?g.failed:"—"}</td></tr>`).join("");
+  return `<p class="report-meta">${new Date(record.start).toLocaleString()} · Session duration ${durationText(record.start,record.end)} (includes rest)</p>
+  <div class="report-total"><div><strong>${total}</strong><span>Reps</span></div><div><strong>${count}</strong><span>Sets</span></div><div><strong>${failed??"—"}</strong><span>Failed</span></div></div>
+  ${rows.length?`<table class="report-table" aria-label="Exercise summary"><thead><tr><th scope="col">Exercise</th><th scope="col">Sets</th><th scope="col">Reps</th><th scope="col">Failed</th></tr></thead><tbody>${summary}</tbody></table>
+  <details class="report-sets"><summary>Set-by-set breakdown</summary><table class="report-table" aria-label="Sets in workout order"><thead><tr><th scope="col">Set</th><th scope="col">Exercise</th><th scope="col">Reps</th><th scope="col">Failed</th></tr></thead><tbody>${details}</tbody></table></details>`:"<p class='hint'>No completed sets recorded.</p>"}
+  ${(failed===null||[...grouped.values()].some(g=>!g.known))?"<p class='hint'>— means older records did not include failure counts.</p>":""}`;
+}
+function showSessionReport(record){
+  $("sessionReportBody").innerHTML=sessionReportMarkup(record);
+  $("sessionReport").hidden=false;
+}
 function startSession(){
   if(!stream || session || starting || !landmarker) return;
+  $("sessionReport").hidden=true;$("settingsNav").disabled=true;
   if(mode==="auto"){refreshAutoLevels();resetAuto();exerciseTotals=emptyExerciseTotals();lockAutoLevels(true);$("angleLabel").textContent="Joint angle";$("angleValue").textContent="—";}
   session={start:new Date().toISOString(),sets:[],strictness:mode==="auto"?null:strictness,exercise:mode,...(mode==="auto"?{strictnessByExercise:{...autoLevels}}:{})}; total=0;failedTotal=0; $("strictness").disabled=true;$("exerciseSelect").disabled=true;sets=0;reps=0;activeSet=null;paused=false;resetReadiness();lastCountAt=0;lastRepAt=Date.now();
   $("framingStatus").hidden=true;countdownUntil=Date.now()+5000;countdownSpoken=5;lastSampleAt=0;
@@ -923,7 +972,7 @@ function finishSession(){
     updateReportStatus();}
   session=null;lockAutoLevels(false);if(mode==="auto")resetAuto(); $("strictness").disabled=false;$("exerciseSelect").disabled=false; paused=false; $("pauseButton").disabled=true;$("pauseButton").textContent="Pause";$("cameraButton").disabled=false; $("sessionButton").disabled=!stream;$("finishSessionButton").disabled=true;$("finishSetButton").disabled=true;
   $("activityState").textContent="Session finished";
-  renderHistory();
+  $("settingsNav").disabled=false;showSessionReport(completed);renderHistory();
 }
 function updateReportStatus(){
   $("exportDiagnostics").disabled=!lastReport;
@@ -931,15 +980,17 @@ function updateReportStatus(){
 }
 async function exportReport(){
   if(!lastReport)return;
-  const file=new File([JSON.stringify(lastReport,null,2)],"dojo-tracker-test-v07.json",{type:"application/json"});
+  const file=new File([JSON.stringify(lastReport,null,2)],"dojo-tracker-test-v071.json",{type:"application/json"});
   try{if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file],title:"Dojo Tracker test report"});return;}}catch(e){if(e.name==="AbortError")return;}
   const url=URL.createObjectURL(file),a=document.createElement("a");a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
 }
 function renderHistory(){
-  const all=JSON.parse(localStorage.getItem(STORAGE_KEY)||"[]"), host=$("history");
+  const all=JSON.parse(localStorage.getItem(STORAGE_KEY)||"[]"),host=$("history");
   if(!all.length){host.className="history-empty";host.textContent="Your completed sessions will appear here.";return;}
   host.className="";
-  host.innerHTML=all.slice(0,8).map(s=>`<div class="history-item"><div><strong>${new Date(s.start).toLocaleString()}</strong><span>${exerciseName(s.exercise??"pushups")} · ${s.totalSets} sets${s.strictness?" · strictness "+s.strictness:""}</span>${s.exercise==="auto"?"<span>"+historyBreakdown(s)+"</span>":""}</div><div><strong>${s.totalReps} reps</strong>${Number.isFinite(s.totalFailed)?"<span>"+s.totalFailed+" failed</span>":""}</div></div>`).join("");
+  // Show all retained sessions (up to 200), newest first. Open any one for
+  // grouped totals and the original chronological sets.
+  host.innerHTML=all.map(record=>`<details class="history-entry"><summary>${new Date(record.start).toLocaleString()} · ${exerciseName(record.exercise??"pushups")}<span>${numberOrZero(record.totalReps)} reps · ${numberOrZero(record.totalSets)} sets${Number.isFinite(record.totalFailed)?" · "+numberOrZero(record.totalFailed)+" failed":""}</span></summary><div class="report-body">${sessionReportMarkup(record)}</div></details>`).join("");
 }
 function exportCSV(){
   const all=JSON.parse(localStorage.getItem(STORAGE_KEY)||"[]");
@@ -999,6 +1050,8 @@ updateReportStatus();
 $("exportDiagnostics").addEventListener("click",exportReport);
 setInterval(tickRest,250);
 $("pauseButton").addEventListener("click",togglePause);
+$("settingsNav").addEventListener("click",()=>showPage("settings"));
+$("workoutNav").addEventListener("click",()=>showPage("workout"));
 $("audioEnabled").addEventListener("change",()=>{
   if($("audioEnabled").checked){pumpSpeech();return;}
   clearPendingCounts("audio_disabled");for(const job of feedbackQueue)dropSpeech(job,"audio_disabled");feedbackQueue=[];
@@ -1008,7 +1061,7 @@ $("testAudio").addEventListener("click",()=>speak("Dojo Tracker audio test. Ten 
 $("cameraButton").addEventListener("click",()=>stream?stopCamera():startCamera());
 $("sessionButton").addEventListener("click",startSession);
 $("finishSetButton").addEventListener("click",()=>finishSet("Manually finished"));
-$("finishSessionButton").addEventListener("click",finishSession);
+$("finishSessionButton").addEventListener("click",()=>{if(!session)return;finishSession();$("sessionReport").scrollIntoView?.({block:"start",behavior:"auto"});});
 $("exportButton").addEventListener("click",exportCSV);
 $("clearHistoryButton").addEventListener("click",()=>{if(confirm("Delete all training history saved in this browser?")){localStorage.removeItem(STORAGE_KEY);renderHistory();}});
 window.addEventListener("pagehide",()=>{if(stream)stopCamera();});

@@ -7,20 +7,21 @@
   <meta name="description" content="Private training tracker with camera-assisted repetition counting.">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=0.7">
+  <link rel="stylesheet" href="styles.css?v=0.7.1">
   <title>Dojo Tracker</title>
 </head>
 <body>
   <header class="topbar">
     <div>
-      <p class="eyebrow">PROTOTYPE 0.7</p>
+      <p class="eyebrow">PROTOTYPE 0.7.1</p>
       <h1>Dojo Tracker</h1>
     </div>
-    <span class="privacy">Saved on this device</span>
+    <button id="settingsNav" class="nav-button" aria-controls="settingsPage">Settings &amp; utilities</button>
   </header>
 
   <main>
     <section id="updateBanner" class="panel update-banner" hidden><span id="updateStatus" role="status"></span><button id="applyUpdate" class="button primary" hidden>Update now</button></section>
+    <div id="workoutPage" class="workout-page">
     <section class="panel setup">
       <div class="section-heading">
         <div class="exercise-picker"><label class="eyebrow" for="exerciseSelect">EXERCISE</label><select id="exerciseSelect" aria-label="Exercise"><option value="auto">Auto — combined</option><option value="pushups">Push-ups</option><option value="squats">Squats</option><option value="crunches">Crunches</option></select></div>
@@ -65,6 +66,13 @@
 
     </section>
 
+    <section id="sessionReport" class="panel session-report" hidden aria-labelledby="sessionReportTitle">
+      <div class="section-heading"><h2 id="sessionReportTitle">Session report</h2></div>
+      <div id="sessionReportBody"></div>
+    </section>
+    </div>
+    <section id="settingsPage" class="settings-page" hidden aria-labelledby="settingsTitle">
+      <div class="page-heading"><h2 id="settingsTitle">Settings &amp; utilities</h2><button id="workoutNav" class="nav-button" aria-controls="workoutPage">Back to workout</button></div>
     <details class="panel extras" id="singleSettings"><summary><span id="settingsName">Push-up settings</span> · <span id="strictnessSummary">5/10</span></summary>
       <label class="field-label" for="strictness"><span id="strictnessName">Push-up strictness</span>: <strong id="strictnessValue">5</strong>/10</label>
       <input id="strictness" type="range" min="1" max="10" step="1" value="5">
@@ -111,15 +119,17 @@
       <p class="hint">Report contains movement measurements and rejection reasons, not photos or video. It stays on this device until you choose to share it.</p>
     </details>
 
-    <details class="panel extras"><summary>Training history and CSV export</summary>
-      <div class="section-heading"><div><p class="eyebrow">TRAINING LOG</p><h2>Recent sessions</h2></div><button id="exportButton" class="text-button">Export CSV</button></div>
+    <details class="panel extras" id="historyPanel"><summary>Training history and CSV export</summary>
+      <div class="section-heading"><div><p class="eyebrow">TRAINING LOG</p><h2>Saved sessions</h2></div><button id="exportButton" class="text-button">Export CSV</button></div>
       <div id="history" class="history-empty">Your completed sessions will appear here.</div>
       <button id="clearHistoryButton" class="text-button subtle">Clear local history</button>
     </details>
+      <div class="panel extras update-settings"><button class="button secondary" id="checkUpdates">Check for updates</button><p class="hint">Dojo Tracker v0.7.1 · Training data stays on this device.</p></div>
+    </section>
   </main>
 
-  <footer>Dojo Tracker · v0.7 · Your training data stays in this browser<br><button class="text-button" id="checkUpdates">Check for updates</button></footer>
+  <footer>Dojo Tracker · v0.7.1 · Saved on this device</footer>
 
-  <script type="module" src="app.js?v=0.7"></script>
+  <script type="module" src="app.js?v=0.7.1"></script>
 </body>
 </html>
