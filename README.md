@@ -1,4 +1,4 @@
-# Dojo Tracker — v0.6
+# Dojo Tracker — v0.6.1
 
 This is an early, private-use Progressive Web App (PWA) prototype. It currently attempts camera-assisted push-up, squat and crunch repetition counting using MediaPipe Pose Landmarker.
 
@@ -99,3 +99,6 @@ Validated using synthetic movement tests, a mocked delayed speech engine, and nu
 - Wait for the spoken readiness cue. The detector measures torso-to-thigh angle and relative shoulder elevation, requires a return toward the lying reference, and rejects short completed attempts independently of the user’s chosen strictness. It ignores large hip/leg movement and tracking interruptions.
 - Crunch strictness is saved separately. All existing count announcements, failure feedback, 12-second inactivity, history and numeric test reports remain available. Push-up and squat detectors remain unchanged.
 - Initial thresholds are provisional: tested with synthetic landmark sequences, not yet with real crunch video on an iPhone. Select the exercise manually for now; automatic switching and combined workouts are future work. No new paid services.
+
+## v0.6.1 — Crunch depth tolerance
+Allow up to 2 degrees of projected hip-angle shortfall only if shoulder lift exceeds the selected minimum by at least 0.05 torso lengths. Existing lift minimum, return requirement, camera, audio, other exercise algorithms and storage remain unchanged. This addresses borderline rejections observed in the first real crunch test; the recorded rejection measurements pass the revised depth condition, but another camera test is required to confirm counting.

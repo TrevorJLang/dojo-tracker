@@ -4,7 +4,7 @@ const $ = (id) => document.getElementById(id);
 const video = $("camera"), canvas = $("overlay"), ctx = canvas.getContext("2d");
 const STORAGE_KEY = "dojoTrackerSessionsV1";
 const DIAG_KEY = "dojoTrackerDiagnosticV3";
-const VERSION = "0.6";
+const VERSION = "0.6.1";
 const AUDIO_INTERVAL_KEY = "dojoTrackerAudioInterval";
 let audioInterval = 1;
 const STRICTNESS_KEY="dojoTrackerPushupStrictness", FAIL_AUDIO_KEY="dojoTrackerAnnounceFailures";
@@ -329,7 +329,9 @@ function trackCrunch(c,now){
   if(c.a<bottom.a&&c.h>=bottom.h-.035||c.h>bottom.h&&c.a<=bottom.a+3)bottom={...c};
   const depth=top.a-bottom.a,travel=bottom.h-top.h;
   const minDepth=10+(strictness-1)*2.5,minLift=.10+(strictness-1)*.025;
-  const deep=depth>=minDepth&&travel>=minLift;
+  // A near-threshold projected angle can pass only with corroborating
+  // extra shoulder lift (5% of torso length); keep the return rule intact.
+  const deep=travel>=minLift&&(depth>=minDepth||(depth>=minDepth-2&&travel>=minLift+.05));
   const recovery= .68+(strictness-1)*.021;
   const angleReturn=c.a-bottom.a,heightReturn=bottom.h-c.h;
   const returned=c.lying&&angleReturn>=Math.max(5,depth*recovery)&&heightReturn>=Math.max(.05,travel*recovery)&&(flex<7||lift<.075);
@@ -826,7 +828,7 @@ function updateReportStatus(){
 }
 async function exportReport(){
   if(!lastReport)return;
-  const file=new File([JSON.stringify(lastReport,null,2)],"dojo-tracker-test-v06.json",{type:"application/json"});
+  const file=new File([JSON.stringify(lastReport,null,2)],"dojo-tracker-test-v061.json",{type:"application/json"});
   try{if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file],title:"Dojo Tracker test report"});return;}}catch(e){if(e.name==="AbortError")return;}
   const url=URL.createObjectURL(file),a=document.createElement("a");a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
 }
