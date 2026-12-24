@@ -1,4 +1,4 @@
-# Dojo Tracker — v0.5.2
+# Dojo Tracker — v0.5.3
 
 This is an early, private-use Progressive Web App (PWA) prototype. It currently attempts camera-assisted push-up and squat repetition counting using MediaPipe Pose Landmarker.
 
@@ -39,7 +39,7 @@ For testing on an iPhone, the app must be served over HTTPS. A free static hosti
 6. Improve backup/export and offline model availability.
 
 ## Updating an existing GitHub Pages installation
-Extract the ZIP and upload the eight files inside the dojo_tracker folder into the existing repository root, replacing the old files. Commit changes and wait for Pages to deploy. Open the existing web address; close and reopen the Home Screen app if necessary. Confirm the header says PROTOTYPE 0.5.2. Do not clear Safari data or remove the app simply to force a refresh; this can erase local history. Export a CSV before updating if you have records to protect. No new paid services are required.
+Extract the ZIP and upload the eight files inside the dojo_tracker folder into the existing repository root, replacing the old files. Commit changes and wait for Pages to deploy. Open the existing web address; close and reopen the Home Screen app if necessary. Confirm the header says PROTOTYPE 0.5.3. Do not clear Safari data or remove the app simply to force a refresh; this can erase local history. Export a CSV before updating if you have records to protect. No new paid services are required.
 
 ## Scope
 Push-up and squat counting are implemented as selectable single-exercise sessions. Crunches, automatic activity transitions, circuits and kata recognition remain future work. The push-up detector needs real iPhone testing, especially floor-level portrait framing, body visibility, repetition accuracy and speech.
@@ -85,3 +85,11 @@ Validated using synthetic movement tests, a mocked delayed speech engine, and nu
 - Moderate foot/scale variation during a squat is tolerated; excessive changes are held briefly rather than immediately resetting. A sustained change resets the standing reference. An accepted repetition must return near the original stance. Invisible joints are not inferred. Reports now include normalized foot displacement, scale variation, upper-body visibility, hold status and reference-reset events.
 - Existing push-up algorithm, squat strictness range/depth thresholds, audio and 12-second inactivity rule are retained. Camera preferences and local training history are retained.
 - Synthetic tests cover cropped upper body, full and shallow squats, moderate ankle jitter, transient larger geometry spikes, sustained repositioning, tracking loss and previous regressions. The real diagnostic report did not include per-frame foot coordinates so the previous missed squat cycles cannot be fully replayed. Actual closer-distance recognition depends on whether the pose model can detect the visible leg on the iPhone. No claim of guaranteed reduced distance.
+
+
+## v0.5.3 — squat depth and return tolerance
+- Measured knee-angle depth within 3 degrees of the chosen strictness threshold (2 at levels 9–10) can pass only if there is corroborating hip travel at least 0.025 leg lengths beyond the depth threshold.
+- Near-standing knee-angle tolerance is extended by 4 degrees (2 at levels 9–10) only when hip height has nearly returned to the standing reference. Existing stance and recovery checks remain.
+- Reversal detection requires a coherent upward peak and at least 65 percent recovery in angle and height; small mid-repetition fluctuations no longer end an attempt. A valid return peak can complete a cycle at the next clear descent.
+- Original push-up recognition, camera capture/framing, strictness settings, local history, audio and 12-second inactivity rule remain unchanged. Buttons remain compatible with iPhone Voice Control.
+- Synthetic regression tests cover borderline depth, near-standing returns, brief rebound, shallow failures, prior squat cases and push-ups. In a replay of the same downsampled v0.5.2 report angles/heights with stationary geometry, old classifier accepted 21 and failed 3; revised classifier accepted 23 and failed 1. This isolated replay omits original raw landmarks and timing, so is not a guarantee of the real-world count or accuracy. Test on the phone.

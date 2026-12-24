@@ -4,7 +4,7 @@ const $ = (id) => document.getElementById(id);
 const video = $("camera"), canvas = $("overlay"), ctx = canvas.getContext("2d");
 const STORAGE_KEY = "dojoTrackerSessionsV1";
 const DIAG_KEY = "dojoTrackerDiagnosticV3";
-const VERSION = "0.5.2";
+const VERSION = "0.5.3";
 const AUDIO_INTERVAL_KEY = "dojoTrackerAudioInterval";
 let audioInterval = 1;
 const STRICTNESS_KEY="dojoTrackerPushupStrictness", FAIL_AUDIO_KEY="dojoTrackerAnnounceFailures";
@@ -342,20 +342,35 @@ function trackSquat(c,now){
   const newLow=c.a<bottom.a-3||c.h<bottom.h-.018;
   const rise=c.a-bottom.a,lift=c.h-bottom.h;
   if(rise>=9&&lift>=.018){
-    if(!squatPeak||c.a>squatPeak.a+2||c.h>squatPeak.h+.01)squatPeak={...c,ms:now};
+    // A coherent upper peak, rather than a single noisy intermediate point.
+    if(!squatPeak||c.a>squatPeak.a+2&&c.h>=squatPeak.h-.008||c.h>squatPeak.h+.01&&c.a>=squatPeak.a-2)squatPeak={...c,ms:now};
   }
   const range=top.a-bottom.a,depth=top.h-bottom.h;
   const angleNeeded=20+(strictness-1)*7,depthNeeded=.035+(strictness-1)*.018;
-  const deep=range>=angleNeeded&&depth>=depthNeeded;
+  // Allow a few degrees of projection error only when independent hip
+  // travel clearly corroborates the depth. Keep shallow attempts rejected.
+  const angleMargin=strictness>=9?2:3;
+  const deep=depth>=depthNeeded&&(range>=angleNeeded||(range>=angleNeeded-angleMargin&&depth>=depthNeeded+.025));
   // Completion relative to the user's own standing angle, not a forced
   // absolute lockout. Require both knee and hip recovery.
   const tolerance=12-(strictness-1)*.7;
-  const sameStance=Math.hypot(c.ax-top.ax,c.ay-top.ay)<=top.len*.15&&Math.abs(c.len-top.len)<=top.len*.28;
-  const returned=sameStance&&c.a>=top.a-tolerance&&c.h>=top.h-(.042-(strictness-1)*.002)&&rise>=10&&lift>=.018&&rise>=range*.72&&lift>=depth*.70;
-  const reversed=sameStance&&squatPeak&&Math.hypot(squatPeak.ax-top.ax,squatPeak.ay-top.ay)<=top.len*.15&&squatPeak.a-bottom.a>=15&&squatPeak.h-bottom.h>=.035&&now-squatPeak.ms>=90&&squatPeak.a-c.a>=12&&squatPeak.h-c.h>=.025;
+  const sameStanceAt=x=>Math.hypot(x.ax-top.ax,x.ay-top.ay)<=top.len*.15&&Math.abs(x.len-top.len)<=top.len*.28;
+  const sameStance=sameStanceAt(c);
+  const meetsReturn=x=>{
+    const r=x.a-bottom.a,l=x.h-bottom.h;
+    const normal=x.a>=top.a-tolerance&&x.h>=top.h-(.042-(strictness-1)*.002);
+    const corroborated=x.a>=top.a-tolerance-(strictness>=9?2:4)&&x.h>=top.h-(.024-(strictness-1)*.001);
+    return sameStanceAt(x)&&(normal||corroborated)&&r>=10&&l>=.018&&r>=range*.72&&l>=depth*.70;
+  };
+  const returned=meetsReturn(c);
+  const peakRise=squatPeak?squatPeak.a-bottom.a:0,peakLift=squatPeak?squatPeak.h-bottom.h:0;
+  // A tiny rebound around the bottom of a squat is not a completed attempt.
+  // Wait for substantial recovery in both signals and a real new descent.
+  const meaningfulPeak=squatPeak&&peakRise>=Math.max(18,range*.65)&&peakLift>=Math.max(.04,depth*.65);
+  const reversed=sameStance&&meaningfulPeak&&sameStanceAt(squatPeak)&&now-squatPeak.ms>=90&&squatPeak.a-c.a>=12&&squatPeak.h-c.h>=.025;
   if(now-downAt>=220&&(!lastCountAt||now-lastCountAt>=350)&&(returned||reversed)){
-    const pass=deep&&returned;
-    const detail={exercise,strictness,range:rounded(range),depth:rounded(depth),rise:rounded(rise),lift:rounded(lift),angleNeeded:rounded(angleNeeded),depthNeeded:rounded(depthNeeded),method:returned?"standing_return":"reversal"};
+    const pass=deep&&(returned||(reversed&&meetsReturn(squatPeak)));
+    const detail={exercise,strictness,range:rounded(range),depth:rounded(depth),rise:rounded(rise),lift:rounded(lift),angleNeeded:rounded(angleNeeded),depthNeeded:rounded(depthNeeded),angleMargin,peakRise:rounded(peakRise),peakLift:rounded(peakLift),method:returned?"standing_return":"reversal"};
     if(pass){diagnosticEvent("cycle_completed",detail);addRep();}
     else addFailure(deep?"insufficient return":"insufficient depth",detail);
     const previous=reversed&&!returned?squatPeak:c;
@@ -703,7 +718,7 @@ function updateReportStatus(){
 }
 async function exportReport(){
   if(!lastReport)return;
-  const file=new File([JSON.stringify(lastReport,null,2)],"dojo-tracker-test-v052.json",{type:"application/json"});
+  const file=new File([JSON.stringify(lastReport,null,2)],"dojo-tracker-test-v053.json",{type:"application/json"});
   try{if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file],title:"Dojo Tracker test report"});return;}}catch(e){if(e.name==="AbortError")return;}
   const url=URL.createObjectURL(file),a=document.createElement("a");a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
 }
