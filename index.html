@@ -7,13 +7,13 @@
   <meta name="description" content="Private training tracker with camera-assisted repetition counting.">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=0.3">
+  <link rel="stylesheet" href="styles.css?v=0.3.1">
   <title>Dojo Tracker</title>
 </head>
 <body>
   <header class="topbar">
     <div>
-      <p class="eyebrow">PROTOTYPE 0.3</p>
+      <p class="eyebrow">PROTOTYPE 0.3.1</p>
       <h1>Dojo Tracker</h1>
     </div>
     <span class="privacy">Saved on this device</span>
@@ -64,11 +64,10 @@
     <details class="panel extras"><summary>Audio settings</summary>
       <div class="section-heading"><div><p class="eyebrow">AUDIO</p><h2>Milestone announcements</h2></div></div>
       <label class="toggle"><input id="audioEnabled" type="checkbox" checked><span>Speak feedback and counts</span></label>
-      <label class="toggle"><input id="everyRep" type="checkbox" checked><span>Speak every rep (test mode)</span></label>
-      <label class="field-label" for="milestones">Announce at (comma-separated reps)</label>
-      <input id="milestones" class="text-input" value="10,20,30,40,50,60,70,80,90,100">
+      <label class="field-label" for="audioInterval">Announce every (reps)</label>
+      <input id="audioInterval" type="number" inputmode="numeric" min="1" step="1" class="text-input" value="1">
       <button id="testAudio" class="button secondary audio-test">Test audio</button>
-      <p class="hint">When audio is on, listen for body detection, countdown, push-up readiness, tracking loss and set totals. Turn off test mode to hear only milestones.</p>
+      <p class="hint">Enter 1 for every rep, 5 for every fifth rep, 10 for every tenth rep, or any positive whole number. The count restarts with each set. Other spoken feedback stays on.</p>
     </details>
 
     <details class="panel extras" id="diagnosticPanel"><summary>Test report and tracking overlay</summary>
@@ -86,8 +85,8 @@
     </details>
   </main>
 
-  <footer>Dojo Tracker · v0.3 · Your training data stays in this browser</footer>
+  <footer>Dojo Tracker · v0.3.1 · Your training data stays in this browser</footer>
 
-  <script type="module" src="app.js?v=0.3"></script>
+  <script type="module" src="app.js?v=0.3.1"></script>
 </body>
 </html>

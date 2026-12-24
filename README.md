@@ -1,4 +1,4 @@
-# Dojo Tracker — v0.3
+# Dojo Tracker — v0.3.1
 
 This is an early, private-use Progressive Web App (PWA) prototype. It currently attempts camera-assisted push-up repetition counting using MediaPipe Pose Landmarker.
 
@@ -26,7 +26,7 @@ For testing on an iPhone, the app must be served over HTTPS. A free static hosti
 - Finish set: manually mark the current non-empty set complete.
 - Finish session: saves a session if at least one repetition was counted.
 - Export CSV: exports set-level records.
-- Audio settings: test audio, enable every-rep speech (on by default for v0.3 testing), or use the existing configurable milestones. The app announces body detection, readiness, loss of tracking, and set and session totals.
+- Audio settings: test audio and enter a single positive whole number for spoken repetition intervals (1 by default). Counts restart per set and have no 100-rep limit. The interval is retained on this device. The app announces body detection, readiness, loss of tracking, and set and session totals.
 - Test report and tracking overlay: optionally show joints and collect numeric diagnostics. Finish the session even when zero reps were counted, then expand this section and tap Export test report. The latest completed report is saved locally when possible. The report contains timestamps relative to session start, camera size, joint visibility, angle measurements, state transitions and count/rejection reasons. It contains no images or video and is not uploaded automatically. Recording is capped at 6,000 samples; turn off diagnostics after testing.
 - Training history: expand to view previous sessions and export. The original storage key and CSV format are unchanged.
 
@@ -39,7 +39,7 @@ For testing on an iPhone, the app must be served over HTTPS. A free static hosti
 6. Improve backup/export and offline model availability.
 
 ## Updating an existing GitHub Pages installation
-Extract the ZIP and upload the seven files inside the dojo_tracker folder into the existing repository root, replacing the old files. Commit changes and wait for Pages to deploy. Open the existing web address; close and reopen the Home Screen app if necessary. Confirm the header says PROTOTYPE 0.3. Do not clear Safari data or remove the app simply to force a refresh; this can erase local history. Export a CSV before updating if you have records to protect. No new paid services are required.
+Extract the ZIP and upload the seven files inside the dojo_tracker folder into the existing repository root, replacing the old files. Commit changes and wait for Pages to deploy. Open the existing web address; close and reopen the Home Screen app if necessary. Confirm the header says PROTOTYPE 0.3.1. Do not clear Safari data or remove the app simply to force a refresh; this can erase local history. Export a CSV before updating if you have records to protect. No new paid services are required.
 
 ## Scope
 Only push-up counting is implemented. Squats, crunches, automatic activity transitions, circuits and kata recognition remain future work. The push-up detector needs real iPhone testing, especially floor-level portrait framing, body visibility, repetition accuracy and speech.

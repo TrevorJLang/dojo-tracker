@@ -4,7 +4,9 @@ const $ = (id) => document.getElementById(id);
 const video = $("camera"), canvas = $("overlay"), ctx = canvas.getContext("2d");
 const STORAGE_KEY = "dojoTrackerSessionsV1";
 const DIAG_KEY = "dojoTrackerDiagnosticV3";
-const VERSION = "0.3";
+const VERSION = "0.3.1";
+const AUDIO_INTERVAL_KEY = "dojoTrackerAudioInterval";
+let audioInterval = 1;
 let report=null, lastReport=null, lastSampleAt=0, countdownUntil=0, countdownSpoken=0;
 let positionReady=false, readySince=0, lostSince=0, lossAnnounced=false;
 let sideLock=null, top=null, bottom=null, downAt=0, lastValidAt=0;
@@ -74,9 +76,16 @@ function speak(message) {
   const utterance=new SpeechSynthesisUtterance(message); utterance.rate=1.05; utterance.lang="en-AU";
   try{speechSynthesis.speak(utterance);}catch(e){console.warn("Speech unavailable",e);}
 }
+function validInterval(value){
+  const n=Number(value);return Number.isSafeInteger(n)&&n>0?n:null;
+}
+function updateAudioInterval(normalise=false){
+  const n=validInterval($("audioInterval").value);
+  if(n!==null){audioInterval=n;try{localStorage.setItem(AUDIO_INTERVAL_KEY,String(n));}catch(e){}}
+  if(normalise)$("audioInterval").value=String(audioInterval);
+}
 function milestoneCheck() {
-  const milestones=$("milestones").value.split(",").map(x=>parseInt(x.trim(),10)).filter(Number.isFinite);
-  if(($("everyRep").checked||milestones.includes(reps)) && reps!==lastSpoken){ speak(String(reps)); lastSpoken=reps; }
+  if(reps>0 && reps%audioInterval===0 && reps!==lastSpoken){speak(String(reps));lastSpoken=reps;}
 }
 function updateStats(){
   $("setReps").textContent=reps; $("totalReps").textContent=total; $("setCount").textContent=sets;
@@ -300,6 +309,10 @@ function exportCSV(){
   const blob=new Blob([csv],{type:"text/csv"}),url=URL.createObjectURL(blob),a=document.createElement("a");
   a.href=url;a.download="dojo-tracker-training.csv";a.click();URL.revokeObjectURL(url);
 }
+try{audioInterval=validInterval(localStorage.getItem(AUDIO_INTERVAL_KEY))??1;}catch(e){}
+$("audioInterval").value=String(audioInterval);
+$("audioInterval").addEventListener("input",()=>updateAudioInterval());
+$("audioInterval").addEventListener("change",()=>updateAudioInterval(true));
 try{lastReport=JSON.parse(localStorage.getItem(DIAG_KEY)||"null");}catch(e){}
 updateReportStatus();
 $("exportDiagnostics").addEventListener("click",exportReport);
