@@ -4,9 +4,11 @@ const $ = (id) => document.getElementById(id);
 const video = $("camera"), canvas = $("overlay"), ctx = canvas.getContext("2d");
 const STORAGE_KEY = "dojoTrackerSessionsV1";
 const DIAG_KEY = "dojoTrackerDiagnosticV3";
-const VERSION = "0.4";
+const VERSION = "0.4.1";
 const AUDIO_INTERVAL_KEY = "dojoTrackerAudioInterval";
 let audioInterval = 1;
+const STRICTNESS_KEY="dojoTrackerPushupStrictness", FAIL_AUDIO_KEY="dojoTrackerAnnounceFailures";
+let strictness=5, failedTotal=0;
 let report=null, lastReport=null, lastSampleAt=0, countdownUntil=0, countdownSpoken=0;
 let positionReady=false, readySince=0, lostSince=0, lossAnnounced=false;
 let sideLock=null, top=null, bottom=null, downAt=0, lastValidAt=0;
@@ -62,7 +64,7 @@ function tickRest(now=Date.now()){
   if(!session||paused) return;
   countdownTick(now);if(countdownUntil)return;
   const elapsed=now-lastRepAt;
-  if(activeSet && activeSet.reps>0){
+  if(activeSet && (activeSet.reps>0||activeSet.failed>0)){
     $("restValue").textContent=elapsed<2000?"Active":Math.floor(elapsed/1000)+" s";
     if(elapsed>=SET_IDLE_MS) finishSet("Automatically ended after inactivity");
   } else $("restValue").textContent="Waiting";
@@ -86,10 +88,10 @@ function pumpSpeech(){
   if(job===pendingRep)pendingRep=null;
   if(!job)return;
   const age=Date.now()-job.requested;
-  if(age>(job.kind==="rep"?1500:job.kind==="countdown"?1200:10000)){dropSpeech(job,"stale");pumpSpeech();return;}
+  if(age>((job.kind==="rep"||job.kind==="fail")?1500:job.kind==="countdown"?1200:10000)){dropSpeech(job,"stale");pumpSpeech();return;}
   speechActive=job;
   const utterance=new SpeechSynthesisUtterance(job.message);
-  utterance.rate=job.kind==="rep"?1.22:1.05;utterance.lang="en-AU";
+  utterance.rate=(job.kind==="rep"||job.kind==="fail")?1.22:1.05;utterance.lang="en-AU";
   const done=(type,detail={})=>{
     if(speechActive!==job)return;
     clearTimeout(speechWatchdog);speechWatchdog=null;
@@ -98,15 +100,15 @@ function pumpSpeech(){
   utterance.onstart=()=>speechEvent(job,"audio_start",{delayMs:Date.now()-job.requested});
   utterance.onend=()=>done("audio_end",{elapsedMs:Date.now()-job.requested});
   utterance.onerror=e=>done("audio_error",{error:e.error||"unknown"});
-  speechWatchdog=setTimeout(()=>{if(speechActive!==job)return;speechActive=null;speechEvent(job,"audio_timeout");try{speechSynthesis.cancel();}catch(e){}pumpSpeech();},job.kind==="rep"?2200:10000);
+  speechWatchdog=setTimeout(()=>{if(speechActive!==job)return;speechActive=null;speechEvent(job,"audio_timeout");try{speechSynthesis.cancel();}catch(e){}pumpSpeech();},(job.kind==="rep"||job.kind==="fail")?2200:10000);
   try{speechSynthesis.speak(utterance);}catch(e){done("audio_error",{error:String(e)});}
 }
 function speak(message,kind="feedback"){
   if(!$("audioEnabled").checked||!("speechSynthesis" in window))return;
   const job={id:++speechId,message,kind,requested:Date.now(),report};
   speechEvent(job,"audio_request");
-  if(kind==="rep"){
-    dropSpeech(pendingRep,"superseded_by_new_count");pendingRep=job;
+  if(kind==="rep"||kind==="fail"){
+    dropSpeech(pendingRep,"superseded_by_new_attempt");pendingRep=job;
   }else{
     if(kind!=="countdown"){dropSpeech(pendingRep,"priority_feedback");pendingRep=null;}
     if(kind==="priority"){for(const waiting of feedbackQueue)dropSpeech(waiting,"superseded_by_summary");feedbackQueue=[];}
@@ -128,11 +130,11 @@ function milestoneCheck() {
   if(reps>0 && reps%audioInterval===0 && reps!==lastSpoken){speak(String(reps),"rep");lastSpoken=reps;}
 }
 function updateStats(){
-  $("setReps").textContent=reps; $("totalReps").textContent=total; $("setCount").textContent=sets;
+  $("setReps").textContent=reps; $("totalReps").textContent=total; $("setCount").textContent=sets; $("failedTotal").textContent=failedTotal;
 }
 function beginSet(){
   if(!session || activeSet) return;
-  activeSet={start:new Date().toISOString(),reps:0};
+  activeSet={start:new Date().toISOString(),reps:0,failed:0,strictness};
   reps=0; lastSpoken=0;
   $("activityState").textContent="Set in progress";
   updateStats();
@@ -140,10 +142,10 @@ function beginSet(){
 function finishSet(reason="Completed"){
   if(!activeSet) return;
   clearPendingCounts("set_finished");
-  if(activeSet.reps>0){
+  if(activeSet.reps>0||activeSet.failed>0){
     session.sets.push({...activeSet,end:new Date().toISOString(),reason});
     sets++;
-    if(reason!=="Session ended") speak("Set complete. "+activeSet.reps+" repetitions","priority");
+    if(reason!=="Session ended") speak("Set complete. "+activeSet.reps+" repetitions"+(activeSet.failed?", "+activeSet.failed+" failed":""),"priority");
   }
   activeSet=null; reps=0; resetMovement(); updateStats();
   if(session) $("activityState").textContent=paused?"Paused":"Resting — ready for the next set";
@@ -155,6 +157,15 @@ function addRep(){
   $("restValue").textContent="Active";
   updateStats();diagnosticEvent("rep",{rep:reps,total});milestoneCheck();
   $("activityState").textContent="Set in progress";
+}
+function addFailure(reason,metrics){
+  if(!session||paused||countdownUntil)return;
+  if(!activeSet)beginSet();
+  activeSet.failed++;failedTotal++;lastRepAt=Date.now();lastCountAt=lastRepAt;
+  $("restValue").textContent="Active";updateStats();
+  $("activityState").textContent="Failed attempt — "+reason;
+  diagnosticEvent("failed_rep",{reason,failedTotal,strictness,...metrics});
+  if($("announceFailures").checked)speak("Fail","fail");
 }
 // Use both relative elbow flexion and shoulder travel. The thresholds are
 // deliberately provisional and test reports retain numeric evidence for tuning.
@@ -241,7 +252,7 @@ function trackCycle(current,now){
   }
   if(phase==="up"){
     const flex2=delta(top.a,current.a),flex3=delta(top.w,current.w),drop=delta(top.h,current.h);
-    if((flex2>=23&&current.a<145)||(flex3>=25&&current.w<145)||(drop>=.16&&(flex2>=12||flex3>=12))){
+    if((flex2>=17||flex3>=17)||(drop>=.065&&(flex2>=10||flex3>=10))){
       phase="down";downAt=now;bottom={...current};returnPeak=null;
       diagnosticEvent("down",{side:sideLock,flex2:rounded(flex2),flex3:rounded(flex3),drop:rounded(drop)});
       return "down_detected";
@@ -264,9 +275,19 @@ function trackCycle(current,now){
   const strong2=range2>=32&&rise2>=25&&ratio(rise2,range2)>=.72&&current.a>=110;
   const strong3=range3>=32&&rise3>=25&&ratio(rise3,range3)>=.72&&current.w>=115;
   const credible=(good2&&good3)||(goodH&&(good2||good3))||strong2||strong3;
-  // Keep a candidate return peak and confirm on reversal when no full return
-  // was recognised. A small tremor alone must not create a rep.
-  const partial=rise2>=18||rise3>=18;
+  // Detect attempts independently of the user's acceptance threshold. The
+  // loose end stays close to v0.4; higher levels demand more measured travel.
+  const level=strictness;
+  const depthAngle=level===1?18:level===2?23:23+(level-2)*4.8;
+  const depthHeight=level===1?.12:level===2?.16:.16+(level-2)*.027;
+  const recovery=level===1?.60:level===2?.67:.67+(level-2)*.033;
+  const extension=level<=2?105:105+(level-2)*5;
+  const deep=range2>=depthAngle||range3>=depthAngle||
+    (rangeH>=depthHeight&&Math.max(range2,range3)>=depthAngle*.60);
+  const returned=(range2>=depthAngle*.60&&ratio(rise2,range2)>=recovery&&current.a>=extension)||
+    (range3>=depthAngle*.60&&ratio(rise3,range3)>=recovery&&current.w>=extension)||
+    (rangeH>=depthHeight&&ratio(riseH,rangeH)>=recovery&&(current.a>=extension||current.w>=extension));
+  const partial=rise2>=9||rise3>=9||(riseH>=.045&&Math.max(rise2,rise3)>=5);
   if(partial){
     if(!returnPeak)returnPeak={...current,ms:now};
     else if((delta(current.a,returnPeak.a)>2||delta(current.w,returnPeak.w)>2||delta(current.h,returnPeak.h)>.025)&&
@@ -274,22 +295,40 @@ function trackCycle(current,now){
       returnPeak={...current,ms:now};
     }
   }
-  let reversal=false;
+  let reversal=false,legacyReversal=false;
   if(returnPeak){
     const peak2=delta(returnPeak.a,bottom.a),peak3=delta(returnPeak.w,bottom.w),peakH=delta(returnPeak.h,bottom.h);
-    const substantial=(peak2>=27||peak3>=27)&&(peakH>=.10||peak2>=35||peak3>=35);
-    reversal=substantial&&now-returnPeak.ms>=70&&((delta(returnPeak.a,current.a)>=11&&delta(returnPeak.h,current.h)>=.035)||delta(returnPeak.a,current.a)>=20||delta(returnPeak.w,current.w)>=20);
+    const turned=now-returnPeak.ms>=70&&((delta(returnPeak.a,current.a)>=10&&delta(returnPeak.h,current.h)>=.025)||delta(returnPeak.a,current.a)>=16||delta(returnPeak.w,current.w)>=16);
+    reversal=turned&&(peak2>=12||peak3>=12||(peakH>=.065&&Math.max(peak2,peak3)>=8));
+    legacyReversal=turned&&(peak2>=27||peak3>=27)&&(peakH>=.10||peak2>=35||peak3>=35);
   }
-  if(now-downAt>=180&&(!lastCountAt||now-lastCountAt>=300)&&(credible||reversal)){
-    const previousPeak=reversal&&!credible?returnPeak:current;
-    diagnosticEvent("cycle_completed",{method:credible?"adaptive_return":"turning_point",range2:rounded(range2),range3:rounded(range3),rangeH:rounded(rangeH),rise2:rounded(rise2),rise3:rounded(rise3),riseH:rounded(riseH),delaySinceDownMs:now-downAt});
-    addRep();phase="up";top={a:previousPeak.a,w:previousPeak.w,h:previousPeak.h};bottom=null;returnPeak=null;
-    // A confirmed reversal is already descending into the next cycle, so
-    // carry the measured point into that cycle instead of losing its start.
-    if(reversal&&!credible&&(delta(top.a,current.a)>=23||delta(top.w,current.w)>=25||delta(top.h,current.h)>=.16)){
+  const peak=reversal?returnPeak:current;
+  const peakReturned=(range2>=depthAngle*.60&&ratio(delta(peak.a,bottom.a),range2)>=recovery&&peak.a>=extension)||
+    (range3>=depthAngle*.60&&ratio(delta(peak.w,bottom.w),range3)>=recovery&&peak.w>=extension)||
+    (rangeH>=depthHeight&&ratio(delta(peak.h,bottom.h),rangeH)>=recovery&&(peak.a>=extension||peak.w>=extension));
+  const accepted=level===1?(deep&&(returned||peakReturned)||credible||legacyReversal):
+    level===2?(credible||legacyReversal):deep&&(returned|| (reversal&&peakReturned));
+  // Shallow attempts are rejected only after returning near their top, or
+  // after a confirmed upward peak and next descent. Never fail on pose loss.
+  const nearTop=(range2>=17&&rise2>=12&&ratio(rise2,range2)>=.88)||
+    (range3>=17&&rise3>=12&&ratio(rise3,range3)>=.88)||
+    (rangeH>=.065&&riseH>=.05&&ratio(riseH,rangeH)>=.90&&Math.max(rise2,rise3)>=8);
+  const shallow=!deep;
+  const rejected=(level>2&&shallow&&nearTop)||reversal||
+    (level<=2&&nearTop&&!accepted&&now-downAt>=300);
+  if(now-downAt>=180&&(!lastCountAt||now-lastCountAt>=300)&&(accepted||rejected)){
+    const previousPeak=reversal?returnPeak:current;
+    // Above level 2, avoid prematurely rejecting legitimate deep push-ups
+    // while the user is still rising; reversal is required for incomplete extension.
+    const reason=shallow?"insufficient depth":"insufficient extension";
+    const metrics={method:reversal?"turning_point":"return",range2:rounded(range2),range3:rounded(range3),rangeH:rounded(rangeH),rise2:rounded(rise2),rise3:rounded(rise3),riseH:rounded(riseH),delaySinceDownMs:now-downAt,strictness:level};
+    if(accepted){diagnosticEvent("cycle_completed",metrics);addRep();}
+    else addFailure(reason,metrics);
+    phase="up";top={a:previousPeak.a,w:previousPeak.w,h:previousPeak.h};bottom=null;returnPeak=null;
+    if(reversal&&(delta(top.a,current.a)>=17||delta(top.w,current.w)>=17||(delta(top.h,current.h)>=.065&&(delta(top.a,current.a)>=10||delta(top.w,current.w)>=10)))){
       phase="down";downAt=now;bottom={...current};diagnosticEvent("down",{side:sideLock,reason:"after_turning_point"});
     }
-    return "rep_counted";
+    return accepted?"rep_counted":"failed_rep";
   }
   // Only resume tracking the trough if the return was not a substantial
   // partial cycle. This avoids getting stranded at a low initial peak.
@@ -357,9 +396,9 @@ function togglePause(){
 }
 function startSession(){
   if(!stream || session || starting || !landmarker) return;
-  session={start:new Date().toISOString(),sets:[]}; total=0;sets=0;reps=0;activeSet=null;paused=false;resetReadiness();lastCountAt=0;lastRepAt=Date.now();
+  session={start:new Date().toISOString(),sets:[],strictness}; total=0;failedTotal=0; $("strictness").disabled=true;sets=0;reps=0;activeSet=null;paused=false;resetReadiness();lastCountAt=0;lastRepAt=Date.now();
   countdownUntil=Date.now()+5000;countdownSpoken=5;lastSampleAt=0;
-  report=$("recordDiagnostics").checked?{version:VERSION,startedAt:Date.now(),camera:{width:video.videoWidth,height:video.videoHeight},samples:[],events:[],truncated:false}:null;
+  report=$("recordDiagnostics").checked?{version:VERSION,strictness,announceFailures:$("announceFailures").checked,startedAt:Date.now(),camera:{width:video.videoWidth,height:video.videoHeight},samples:[],events:[],truncated:false}:null;
   diagnosticEvent("session_started");
   $("pauseButton").disabled=false;$("pauseButton").textContent="Pause";$("cameraButton").disabled=true;
   $("sessionButton").disabled=true;$("finishSessionButton").disabled=false;$("finishSetButton").disabled=false;
@@ -371,26 +410,26 @@ function finishSession(){
   countdownUntil=0;
   finishSet("Session ended");
   $("restValue").textContent="—";
-  const completed={...session,end:new Date().toISOString(),totalReps:total,totalSets:sets};
-  if(completed.totalReps>0){
+  const completed={...session,end:new Date().toISOString(),totalReps:total,totalSets:sets,totalFailed:failedTotal};
+  if(completed.totalReps>0||completed.totalFailed>0){
     const all=JSON.parse(localStorage.getItem(STORAGE_KEY)||"[]");all.unshift(completed);
     localStorage.setItem(STORAGE_KEY,JSON.stringify(all.slice(0,200)));
   }
-  speak("Session finished. "+total+" repetitions","priority");
-  if(report){diagnosticEvent("session_finished",{total,sets});report.finishedAt=Date.now();report.total=total;report.sets=sets;lastReport=report;report=null;
+  speak("Session finished. "+total+" repetitions"+(failedTotal?", "+failedTotal+" failed":""),"priority");
+  if(report){diagnosticEvent("session_finished",{total,sets,failedTotal});report.failedTotal=failedTotal;report.finishedAt=Date.now();report.total=total;report.sets=sets;lastReport=report;report=null;
     try{localStorage.setItem(DIAG_KEY,JSON.stringify(lastReport));}catch(e){console.warn("Could not retain test report",e);}
     updateReportStatus();}
-  session=null; paused=false; $("pauseButton").disabled=true;$("pauseButton").textContent="Pause";$("cameraButton").disabled=false; $("sessionButton").disabled=!stream;$("finishSessionButton").disabled=true;$("finishSetButton").disabled=true;
+  session=null; $("strictness").disabled=false; paused=false; $("pauseButton").disabled=true;$("pauseButton").textContent="Pause";$("cameraButton").disabled=false; $("sessionButton").disabled=!stream;$("finishSessionButton").disabled=true;$("finishSetButton").disabled=true;
   $("activityState").textContent="Session finished";
   renderHistory();
 }
 function updateReportStatus(){
   $("exportDiagnostics").disabled=!lastReport;
-  $("diagnosticStatus").textContent=lastReport?"Latest test: "+lastReport.total+" counted, "+lastReport.samples.length+" samples. Ready to export.":"Start a session to record a test report.";
+  $("diagnosticStatus").textContent=lastReport?"Latest test: "+lastReport.total+" counted, "+(lastReport.failedTotal??0)+" failed, "+lastReport.samples.length+" samples. Ready to export.":"Start a session to record a test report.";
 }
 async function exportReport(){
   if(!lastReport)return;
-  const file=new File([JSON.stringify(lastReport,null,2)],"dojo-tracker-test-v04.json",{type:"application/json"});
+  const file=new File([JSON.stringify(lastReport,null,2)],"dojo-tracker-test-v041.json",{type:"application/json"});
   try{if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file],title:"Dojo Tracker test report"});return;}}catch(e){if(e.name==="AbortError")return;}
   const url=URL.createObjectURL(file),a=document.createElement("a");a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
 }
@@ -398,16 +437,30 @@ function renderHistory(){
   const all=JSON.parse(localStorage.getItem(STORAGE_KEY)||"[]"), host=$("history");
   if(!all.length){host.className="history-empty";host.textContent="Your completed sessions will appear here.";return;}
   host.className="";
-  host.innerHTML=all.slice(0,8).map(s=>`<div class="history-item"><div><strong>${new Date(s.start).toLocaleString()}</strong><span>${s.totalSets} sets</span></div><strong>${s.totalReps} reps</strong></div>`).join("");
+  host.innerHTML=all.slice(0,8).map(s=>`<div class="history-item"><div><strong>${new Date(s.start).toLocaleString()}</strong><span>${s.totalSets} sets${s.strictness?" · strictness "+s.strictness:""}</span></div><div><strong>${s.totalReps} reps</strong>${Number.isFinite(s.totalFailed)?"<span>"+s.totalFailed+" failed</span>":""}</div></div>`).join("");
 }
 function exportCSV(){
   const all=JSON.parse(localStorage.getItem(STORAGE_KEY)||"[]");
-  const rows=[["Session start","Session end","Set","Reps","Set start","Set end"]];
-  all.forEach(s=>s.sets.forEach((set,i)=>rows.push([s.start,s.end,i+1,set.reps,set.start,set.end])));
+  const rows=[["Session start","Session end","Set","Reps","Set start","Set end","Failed reps","Strictness"]];
+  all.forEach(s=>s.sets.forEach((set,i)=>rows.push([s.start,s.end,i+1,set.reps,set.start,set.end,set.failed??"",set.strictness??""])));
   const csv=rows.map(r=>r.map(v=>`"${String(v??"").replaceAll('"','""')}"`).join(",")).join("\r\n");
   const blob=new Blob([csv],{type:"text/csv"}),url=URL.createObjectURL(blob),a=document.createElement("a");
   a.href=url;a.download="dojo-tracker-training.csv";a.click();URL.revokeObjectURL(url);
 }
+function setStrictness(value){
+  if(session)return;
+  const n=Number(value);if(Number.isInteger(n)&&n>=1&&n<=10)strictness=n;
+  $("strictness").value=String(strictness);$("strictnessValue").textContent=strictness;
+  $("strictnessSummary").textContent=strictness+"/10";
+  $("strictnessHint").textContent=(strictness===2?"Similar to v0.4.":strictness<=4?"Forgiving depth and extension.":strictness<=6?"Balanced depth and extension.":"More demanding depth and extension.")+" Adjust between sessions.";
+  try{localStorage.setItem(STRICTNESS_KEY,String(strictness));}catch(e){}
+}
+try{$("announceFailures").checked=localStorage.getItem(FAIL_AUDIO_KEY)!=="false";setStrictness(localStorage.getItem(STRICTNESS_KEY)??5);}catch(e){setStrictness(5);}
+$("strictness").addEventListener("input",()=>setStrictness($("strictness").value));
+$("announceFailures").addEventListener("change",()=>{
+  try{localStorage.setItem(FAIL_AUDIO_KEY,String($("announceFailures").checked));}catch(e){}
+  if(!$("announceFailures").checked&&pendingRep?.kind==="fail")clearPendingCounts("failure_audio_disabled");
+});
 try{audioInterval=validInterval(localStorage.getItem(AUDIO_INTERVAL_KEY))??1;}catch(e){}
 $("audioInterval").value=String(audioInterval);
 $("audioInterval").addEventListener("input",()=>updateAudioInterval());

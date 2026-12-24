@@ -1,11 +1,11 @@
-# Dojo Tracker — v0.4
+# Dojo Tracker — v0.4.1
 
 This is an early, private-use Progressive Web App (PWA) prototype. It currently attempts camera-assisted push-up repetition counting using MediaPipe Pose Landmarker.
 
 ## Important limitations
 - This is a proof of concept, not a validated fitness product. The rep thresholds are deliberately simple and may miscount depending on camera angle, range of motion, clothing, lighting and body visibility.
 - It estimates repetitions from relative elbow flexion, shoulder-to-wrist travel, and optional 3D pose angle, with a visible approximately horizontal torso. The less-visible ankle no longer prevents tracking when the arm and torso are visible. Thresholds are provisional. It does not assess technique or safety.
-- Set completion is provisionally inferred after 12 seconds without a completed repetition, including when you leave the frame. Slow repetitions or long holds may split a set. You can also finish a set manually.
+- Set completion is provisionally inferred after 12 seconds without a completed attempt, including when you leave the frame. Slow repetitions or long holds may split a set. You can also finish a set manually.
 - The pose model and MediaPipe runtime load from public CDNs. An internet connection is needed to load them; the app shell itself is cached for later visits, but full offline model operation is not implemented yet.
 - Camera access requires HTTPS (or localhost during development).
 - Training data is stored in this browser's local storage. Clearing browser website data can erase it. Export CSV regularly. This is not cloud backup.
@@ -24,11 +24,11 @@ For testing on an iPhone, the app must be served over HTTPS. A free static hosti
 - Start session: begins a five-second countdown, then waits for a recognisable push-up position. Listen for the spoken readiness cue before starting.
 - Pause / Resume: suspend counting and the rest timer without discarding the current set.
 - Finish set: manually mark the current non-empty set complete.
-- Finish session: saves a session if at least one repetition was counted.
+- Finish session: saves a session if at least one successful or failed attempt was recorded.
 - Export CSV: exports set-level records.
 - Audio settings: test audio and enter a single positive whole number for spoken repetition intervals (1 by default). Counts restart per set and have no 100-rep limit. The interval is retained on this device. The app announces body detection, readiness, loss of tracking, and set and session totals.
 - Test report and tracking overlay: optionally show joints and collect numeric diagnostics. Finish the session even when zero reps were counted, then expand this section and tap Export test report. The latest completed report is saved locally when possible. The report contains timestamps relative to session start, camera size, joint visibility, angle measurements, state transitions, count/rejection reasons, and audio request/start/end/drop events when reported by the browser. It contains no images or video and is not uploaded automatically. Recording is capped at 6,000 samples; turn off diagnostics after testing.
-- Training history: expand to view previous sessions and export. The original storage key and CSV format are unchanged.
+- Training history: expand to view previous sessions and export. The original storage key and existing CSV columns are preserved. Failed reps and strictness are appended; older sessions have blank values for these fields.
 
 ## Next development steps
 1. Test camera framing and push-up counting on the iPhone.
@@ -39,7 +39,7 @@ For testing on an iPhone, the app must be served over HTTPS. A free static hosti
 6. Improve backup/export and offline model availability.
 
 ## Updating an existing GitHub Pages installation
-Extract the ZIP and upload the seven files inside the dojo_tracker folder into the existing repository root, replacing the old files. Commit changes and wait for Pages to deploy. Open the existing web address; close and reopen the Home Screen app if necessary. Confirm the header says PROTOTYPE 0.4. Do not clear Safari data or remove the app simply to force a refresh; this can erase local history. Export a CSV before updating if you have records to protect. No new paid services are required.
+Extract the ZIP and upload the eight files inside the dojo_tracker folder into the existing repository root, replacing the old files. Commit changes and wait for Pages to deploy. Open the existing web address; close and reopen the Home Screen app if necessary. Confirm the header says PROTOTYPE 0.4.1. Do not clear Safari data or remove the app simply to force a refresh; this can erase local history. Export a CSV before updating if you have records to protect. No new paid services are required.
 
 ## Scope
 Only push-up counting is implemented. Squats, crunches, automatic activity transitions, circuits and kata recognition remain future work. The push-up detector needs real iPhone testing, especially floor-level portrait framing, body visibility, repetition accuracy and speech.
@@ -51,3 +51,11 @@ Synthetic landmark tests exercised countdown, position readiness, relaxed ankle 
 Adaptive return thresholds measure the relative rise within each movement cycle. A substantial upward turning point can complete a cycle when the previous projected extension is not reached. Brief side occlusion is tolerated before switching sides; longer gaps still reset the cycle to avoid inferring invisible reps. A bounded speech queue keeps just the latest pending rep count instead of accumulating stale announcements, so very quick reps may not each be spoken. The app checks a small version file when launched or brought to the foreground, and offers an update button when a new version is found. Check for updates is also available at the bottom of the page. Updates are blocked while the camera or session is active. No storage clearing is required.
 
 Validated using synthetic movement tests, a mocked delayed speech engine, and numerical samples from a real test report (no independent rep count available). The last selected section replayed five detected cycles vs two recorded originally. Sample replay is not full-rate pose detection and is not proof of accuracy; real iPhone tests remain necessary.
+
+
+## v0.4.1 changes
+- Push-up settings: adjustable strictness 1–10, default 5; 2 approximates v0.4. Higher levels require greater estimated depth and return. Saved on this device; change only between sessions.
+- An identifiable shallow downward/upward cycle is recorded as a failed attempt, not a successful rep. Inadequate extension can be rejected at the next confirmed downward reversal. Unfinished or unobservable movements and very small motions may be ignored rather than inferred as failures. These are approximate, camera-relative criteria, not a form or safety assessment.
+- Audio settings: optional spoken “Fail” independent of the milestone interval. Failure/rep cues share a latest-attempt queue to avoid audio backlog. Summaries take priority.
+- Failed attempts appear in session totals, set summaries, history, CSV and diagnostic reports. Failure-only sets and sessions are retained. Older sessions are not changed.
+- Synthetic tests: 10 full, 5 shallow, 10 full (20 accepted and 5 failed), strictness 1/5/10, tracking interruption, pause/rest, history, and optional fail audio. Previous sampled diagnostic replay is not ground truth and does not validate the new strictness thresholds. Test on the actual iPhone and adjust to the desired range.

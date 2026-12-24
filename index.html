@@ -7,13 +7,13 @@
   <meta name="description" content="Private training tracker with camera-assisted repetition counting.">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=0.4">
+  <link rel="stylesheet" href="styles.css?v=0.4.1">
   <title>Dojo Tracker</title>
 </head>
 <body>
   <header class="topbar">
     <div>
-      <p class="eyebrow">PROTOTYPE 0.4</p>
+      <p class="eyebrow">PROTOTYPE 0.4.1</p>
       <h1>Dojo Tracker</h1>
     </div>
     <span class="privacy">Saved on this device</span>
@@ -53,6 +53,7 @@
       <div class="live-row">
         <div><span class="stat-label">Elbow angle</span><strong id="angleValue">—</strong></div>
         <div><span class="stat-label">Rest / inactivity</span><strong id="restValue">—</strong></div>
+        <div><span class="stat-label">Failed (session)</span><strong id="failedTotal">0</strong></div>
       </div>
       <div class="controls compact">
         <button id="pauseButton" class="button secondary" disabled>Pause</button>
@@ -62,9 +63,16 @@
 
     </section>
 
+    <details class="panel extras"><summary>Push-up settings · <span id="strictnessSummary">5/10</span></summary>
+      <label class="field-label" for="strictness">Push-up strictness: <strong id="strictnessValue">5</strong>/10</label>
+      <input id="strictness" type="range" min="1" max="10" step="1" value="5">
+      <div class="range-labels"><span>Loose</span><span>Strict</span></div>
+      <p class="hint" id="strictnessHint">5 is balanced. Higher levels require more depth and extension. Adjust between sessions.</p>
+    </details>
     <details class="panel extras"><summary>Audio settings</summary>
       <div class="section-heading"><div><p class="eyebrow">AUDIO</p><h2>Milestone announcements</h2></div></div>
       <label class="toggle"><input id="audioEnabled" type="checkbox" checked><span>Speak feedback and counts</span></label>
+      <label class="toggle"><input id="announceFailures" type="checkbox" checked><span>Say “Fail” for rejected attempts</span></label>
       <label class="field-label" for="audioInterval">Announce every (reps)</label>
       <input id="audioInterval" type="number" inputmode="numeric" min="1" step="1" class="text-input" value="1">
       <button id="testAudio" class="button secondary audio-test">Test audio</button>
@@ -86,8 +94,8 @@
     </details>
   </main>
 
-  <footer>Dojo Tracker · v0.4 · Your training data stays in this browser<br><button class="text-button" id="checkUpdates">Check for updates</button></footer>
+  <footer>Dojo Tracker · v0.4.1 · Your training data stays in this browser<br><button class="text-button" id="checkUpdates">Check for updates</button></footer>
 
-  <script type="module" src="app.js?v=0.4"></script>
+  <script type="module" src="app.js?v=0.4.1"></script>
 </body>
 </html>

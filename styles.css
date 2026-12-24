@@ -53,3 +53,8 @@ footer{padding:2px 12px 12px}
 #exportDiagnostics{width:100%}
 
 .update-banner{grid-column:1/-1;display:flex;align-items:center;gap:10px;font-size:14px}.update-banner[hidden]{display:none}.update-banner .button{flex:0 0 auto}
+
+#strictness{width:100%;accent-color:var(--accent);height:44px;margin:0}
+.range-labels{display:flex;justify-content:space-between;color:var(--muted);font-size:12px}
+#strictnessSummary{color:var(--accent)}
+#failedTotal{color:#f4abb0}
