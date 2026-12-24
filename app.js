@@ -4,15 +4,18 @@ const $ = (id) => document.getElementById(id);
 const video = $("camera"), canvas = $("overlay"), ctx = canvas.getContext("2d");
 const STORAGE_KEY = "dojoTrackerSessionsV1";
 const DIAG_KEY = "dojoTrackerDiagnosticV3";
-const VERSION = "0.5.3";
+const VERSION = "0.6";
 const AUDIO_INTERVAL_KEY = "dojoTrackerAudioInterval";
 let audioInterval = 1;
 const STRICTNESS_KEY="dojoTrackerPushupStrictness", FAIL_AUDIO_KEY="dojoTrackerAnnounceFailures";
 let strictness=5, failedTotal=0;
 const SQUAT_STRICTNESS_KEY="dojoTrackerSquatStrictness", EXERCISE_KEY="dojoTrackerExercise";
 let exercise="pushups", squatHeightSmooth=null, squatPeak=null, squatOutlierSince=0;
-const exerciseName=(value=exercise)=>value==="squats"?"Squats":"Push-ups";
-const exercisePosition=()=>exercise==="squats"?"standing position":"push-up position";
+const exerciseName=(value=exercise)=>value==="crunches"?"Crunches":value==="squats"?"Squats":"Push-ups";
+const CRUNCH_STRICTNESS_KEY="dojoTrackerCrunchStrictness";
+const strictnessKey=()=>exercise==="crunches"?CRUNCH_STRICTNESS_KEY:exercise==="squats"?SQUAT_STRICTNESS_KEY:STRICTNESS_KEY;
+let crunchLiftSmooth=null,crunchGeometrySince=0;
+const exercisePosition=()=>exercise==="crunches"?"crunch position, lying on your back with knees bent":exercise==="squats"?"standing position":"push-up position";
 let report=null, lastReport=null, lastSampleAt=0, countdownUntil=0, countdownSpoken=0;
 let positionReady=false, readySince=0, lostSince=0, lossAnnounced=false;
 let sideLock=null, top=null, bottom=null, downAt=0, lastValidAt=0;
@@ -30,7 +33,7 @@ function poseStatus(text, detected=false) {
   el.classList.toggle("detected",detected);
 }
 function setStatus(text, pose="") { $("cameraStatus").textContent=text; if(pose) poseStatus(pose); }
-function resetMovement(){phase="waiting";angleSmooth=null;top=null;bottom=null;downAt=0;sideLock=null;returnPeak=null;missingSideAt=0;squatHeightSmooth=null;squatPeak=null;squatOutlierSince=0;}
+function resetMovement(){phase="waiting";angleSmooth=null;top=null;bottom=null;downAt=0;sideLock=null;returnPeak=null;missingSideAt=0;squatHeightSmooth=null;squatPeak=null;squatOutlierSince=0;crunchLiftSmooth=null;crunchGeometrySince=0;}
 function resetReadiness(){resetMovement();positionReady=false;readySince=0;lostSince=0;lossAnnounced=false;lastValidAt=0;}
 function diagnosticEvent(type,detail={},target=report){
   if(target&&$("recordDiagnostics").checked&&target.events.length<6000){
@@ -200,6 +203,7 @@ const sideIds=[[11,13,15,23,25,27],[12,14,16,24,26,28]];
 function rounded(x){return x===null||x===undefined?null:Math.round(x*1000)/1000;}
 function onPose(result, now=Date.now()){
   if(exercise==="squats")return onSquatPose(result,now);
+  if(exercise==="crunches")return onCrunchPose(result,now);
   ctx.clearRect(0,0,canvas.width,canvas.height);
   const inSession=session&&!paused&&!countdownUntil;
   if(!result.landmarks?.length){poseStatus("Body not detected");$("angleValue").textContent="—";if(inSession)trackingLoss(now,"no_body");return;}
@@ -240,6 +244,104 @@ function onPose(result, now=Date.now()){
   const current={a:angleSmooth,w:m.angle3,h:m.height};
   const status=trackCycle(current,now);
   diagnosticSample(now,status,{...metrics,side:sideLock,angle:rounded(current.a),height:rounded(current.h),top:top?{a:rounded(top.a),w:rounded(top.w),h:rounded(top.h)}:null});
+}
+// Crunches: projected shoulder lift and torso-to-thigh flexion, relative
+// to a settled lying reference. Feet, arms and head are not needed.
+const crunchSides=[[11,23,25],[12,24,26]];
+function measureCrunchSide(p,ids){
+  if(!ids.every(i=>visible(p[i],.38)))return null;
+  const [sp,hp,kp]=ids.map(i=>point(p[i]));
+  const torso=Math.hypot(sp.x-hp.x,sp.y-hp.y);
+  const thigh=Math.hypot(kp.x-hp.x,kp.y-hp.y);
+  if(torso<video.videoWidth*.075||thigh<video.videoWidth*.055||thigh/torso<.45||thigh/torso>2.1)return null;
+  const lift=(hp.y-sp.y)/torso, kneeLift=(hp.y-kp.y)/thigh;
+  // Knees must be raised and on the opposite side of the hips from the
+  // shoulders at rest. Allow the shoulder to approach vertical on a curl.
+  const opposite=(sp.x-hp.x)*(kp.x-hp.x)<=0;
+  const usable=kneeLift>=.35&&lift>=-.25&&(opposite||lift>=.65);
+  const lying=usable&&opposite&&lift<=.28;
+  return {ids,score:ids.reduce((n,i)=>n+p[i].visibility,0)/3,a:angle(sp,hp,kp),h:lift,len:torso,thigh,hx:hp.x,hy:hp.y,kx:kp.x,ky:kp.y,usable,lying};
+}
+function onCrunchPose(result,now){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  const inSession=session&&!paused&&!countdownUntil;
+  if(!result.landmarks?.length){poseStatus("Body not detected");$("angleValue").textContent="—";if(inSession)trackingLoss(now,"no_body");return;}
+  const p=result.landmarks[0],sides=crunchSides.map(ids=>measureCrunchSide(p,ids));
+  if(!bodyAnnounced&&p.some((pt,i)=>[11,12,23,24].includes(i)&&visible(pt,.5))){bodyAnnounced=true;speak("Body detected");}
+  const usable=sides.filter(m=>m?.usable);
+  const metrics={exercise:"crunches",visibility:crunchSides.map(ids=>ids.map(i=>rounded(p[i]?.visibility))),sides:sides.map(m=>m?{a:rounded(m.a),h:rounded(m.h),lying:m.lying,len:rounded(m.len)}:null)};
+  if(!usable.length){drawPose(p);poseStatus("Lie side-on, knees bent, shoulder, hip and knee visible");$("angleValue").textContent="—";if(inSession)trackingLoss(now,"crunch_position_unavailable",metrics);return;}
+  let m=usable.find(x=>x.ids[0]===sideLock);
+  if(m)missingSideAt=0;
+  if(!m){
+    m=usable.sort((a,b)=>b.score-a.score)[0];
+    if(sideLock!==null){
+      if(!missingSideAt)missingSideAt=now;
+      if(now-missingSideAt<350){drawPose(p,m.ids);if(inSession)trackingLoss(now,"brief_side_occlusion",metrics);return;}
+      resetReadiness();diagnosticEvent("side_changed");
+    }
+  }
+  if(lastValidAt&&now-lastValidAt>GAP_MS)resetReadiness();
+  sideLock=m.ids[0];lastValidAt=now;lostSince=0;
+  drawPose(p,m.ids);
+  const hipShift=top?Math.hypot(m.hx-top.hx,m.hy-top.hy)/top.len:0;
+  const kneeShift=top?Math.hypot((m.kx-m.hx)-(top.kx-top.hx),(m.ky-m.hy)-(top.ky-top.hy))/top.thigh:0;
+  const scaleShift=top?Math.abs(m.len-top.len)/top.len:0;
+  const moveMetrics={...metrics,hipShift:rounded(hipShift),kneeShift:rounded(kneeShift),scaleShift:rounded(scaleShift)};
+  // Prevent getting up, moving the legs, or sliding from completing a rep.
+  if(inSession&&top&&(hipShift>.25||kneeShift>.38||scaleShift>.36)){
+    if(!crunchGeometrySince)crunchGeometrySince=now;
+    if(now-crunchGeometrySince>=240){resetReadiness();diagnosticEvent("crunch_reference_reset",moveMetrics);}
+    diagnosticSample(now,"crunch_geometry_hold",moveMetrics);return;
+  }
+  crunchGeometrySince=0;
+  angleSmooth=angleSmooth===null?m.a:angleSmooth*.25+m.a*.75;
+  crunchLiftSmooth=crunchLiftSmooth===null?m.h:crunchLiftSmooth*.25+m.h*.75;
+  $("angleValue").textContent=Math.round(angleSmooth)+"°";
+  poseStatus(m.lying?"Crunch starting position detected":"Crunch position detected",true);
+  if(!inSession)return;
+  if(!positionReady){
+    if(!m.lying){readySince=0;diagnosticSample(now,"waiting_for_lying",moveMetrics);return;}
+    if(!readySince)readySince=now;
+    if(now-readySince<300){diagnosticSample(now,"stabilising",moveMetrics);return;}
+    positionReady=true;lossAnnounced=false;speak("Crunch position detected. Ready to train");diagnosticEvent("position_ready");
+  }
+  const c={...m,a:angleSmooth,h:crunchLiftSmooth};
+  const status=trackCrunch(c,now);
+  diagnosticSample(now,status,{...moveMetrics,side:sideLock,angle:rounded(c.a),height:rounded(c.h),top:top?{a:rounded(top.a),h:rounded(top.h)}:null,strictness});
+}
+function trackCrunch(c,now){
+  if(phase==="waiting"){
+    if(c.lying){phase="up";top={...c};return "crunch_reference_acquired";}
+    return "waiting_for_lying";
+  }
+  const flex=top.a-c.a,lift=c.h-top.h;
+  if(phase==="up"){
+    if(flex>=7&&lift>=.075){
+      phase="down";downAt=now;bottom={...c};
+      diagnosticEvent("crunch_lift",{flex:rounded(flex),lift:rounded(lift)});return "crunch_lift";
+    }
+    // Only adapt while close to the reference, not during a slow lift.
+    if(c.lying&&Math.abs(flex)<5&&Math.abs(lift)<.05){top.a=top.a*.96+c.a*.04;top.h=top.h*.96+c.h*.04;}
+    return "waiting_for_crunch_lift";
+  }
+  if(!bottom)return "waiting_for_lying";
+  if(c.a<bottom.a&&c.h>=bottom.h-.035||c.h>bottom.h&&c.a<=bottom.a+3)bottom={...c};
+  const depth=top.a-bottom.a,travel=bottom.h-top.h;
+  const minDepth=10+(strictness-1)*2.5,minLift=.10+(strictness-1)*.025;
+  const deep=depth>=minDepth&&travel>=minLift;
+  const recovery= .68+(strictness-1)*.021;
+  const angleReturn=c.a-bottom.a,heightReturn=bottom.h-c.h;
+  const returned=c.lying&&angleReturn>=Math.max(5,depth*recovery)&&heightReturn>=Math.max(.05,travel*recovery)&&(flex<7||lift<.075);
+  const nearBase=c.lying&&Math.abs(flex)<=5&&Math.abs(lift)<=.06;
+  // A real (but shallow) curl fails only once it returns; a hold or a
+  // tracking interruption is not an attempt or a failure.
+  if(now-downAt>=170&&(!lastCountAt||now-lastCountAt>=300)&&(deep&&returned||nearBase)){
+    if(deep&&returned)addRep();else addFailure("Insufficient crunch lift",{depth:rounded(depth),lift:rounded(travel),minimumDepth:minDepth,minimumLift:minLift});
+    phase="up";bottom=null;
+    return deep&&returned?"crunch_counted":"crunch_failed";
+  }
+  return "waiting_for_crunch_return";
 }
 // Squats use independent leg landmarks and a standing reference. The
 // camera sees projected movement; this is not a biomechanical form assessment.
@@ -600,6 +702,12 @@ function classifyFraming(result){
   if(!p)return {code:"no_body",text:"Move into the camera view."};
   const inFrame=i=>visible(p[i],.38);
   const nearEdge=i=>p[i]&&(p[i].x<.025||p[i].x>.975||p[i].y<.025||p[i].y>.975);
+  if(exercise==="crunches"){
+    const candidates=crunchSides.map(ids=>measureCrunchSide(p,ids)).filter(Boolean);
+    if(candidates.some(m=>m.lying&&!m.ids.some(nearEdge)))return {code:"ready",text:"Crunch position in view. Ready to start session."};
+    if(candidates.some(m=>m.lying))return {code:"near_edge",text:"Keep one shoulder, hip and knee away from the edge of the frame."};
+    return {code:"crunch_wait",text:"Lie on your back, knees bent, side on to the camera."};
+  }
   // Squats need one reliable leg only. Never ask the user to move back
   // just because the head or shoulders are outside the picture.
   if(exercise==="squats"){
@@ -630,7 +738,7 @@ function guideFraming(result,now=Date.now()){
   }
   if(!$("positionAudio").checked||status.code===spokenFraming||now-lastFramingVoice<6500||speechActive||feedbackQueue.length)return;
   if(status.code==="no_body"&&now-framingSince<3500)return;
-  if(status.code==="pushup_wait")return; // No repeated request while user is standing.
+  if(status.code==="pushup_wait"||status.code==="crunch_wait")return; // No repeated request while user is standing.
   spokenFraming=status.code;lastFramingVoice=now;speak(status.text);
 }
 loadCameraPrefs();
@@ -718,7 +826,7 @@ function updateReportStatus(){
 }
 async function exportReport(){
   if(!lastReport)return;
-  const file=new File([JSON.stringify(lastReport,null,2)],"dojo-tracker-test-v053.json",{type:"application/json"});
+  const file=new File([JSON.stringify(lastReport,null,2)],"dojo-tracker-test-v06.json",{type:"application/json"});
   try{if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file],title:"Dojo Tracker test report"});return;}}catch(e){if(e.name==="AbortError")return;}
   const url=URL.createObjectURL(file),a=document.createElement("a");a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
 }
@@ -741,24 +849,24 @@ function setStrictness(value){
   const n=Number(value);if(Number.isInteger(n)&&n>=1&&n<=10)strictness=n;
   $("strictness").value=String(strictness);$("strictnessValue").textContent=strictness;
   $("strictnessSummary").textContent=strictness+"/10";
-  $("strictnessHint").textContent=(exercise==="pushups"&&strictness===2?"Similar to v0.4.":strictness<=4?"Forgiving depth and extension.":strictness<=6?"Balanced depth and extension.":"More demanding depth and extension.")+" Adjust between sessions.";
-  try{localStorage.setItem(exercise==="squats"?SQUAT_STRICTNESS_KEY:STRICTNESS_KEY,String(strictness));}catch(e){}
+  $("strictnessHint").textContent=exercise==="crunches"?"Higher levels require more shoulder lift and return. Adjust between sessions.":(exercise==="pushups"&&strictness===2?"Similar to v0.4.":strictness<=4?"Forgiving depth and extension.":strictness<=6?"Balanced depth and extension.":"More demanding depth and extension.")+" Adjust between sessions.";
+  try{localStorage.setItem(strictnessKey(),String(strictness));}catch(e){}
 }
 function selectExercise(value){
   if(session){$("exerciseSelect").value=exercise;return;}
   $("exerciseSelect").disabled=false;
-  const next=value==="squats"?"squats":"pushups";
+  const next=["squats","crunches"].includes(value)?value:"pushups";
   if(next!==exercise){reps=total=sets=failedTotal=0;updateStats();$("restValue").textContent="—";}
   exercise=next;resetFraming();
   $("exerciseSelect").value=exercise;resetReadiness();
-  $("angleLabel").textContent=exercise==="squats"?"Knee angle":"Elbow angle";
+  $("angleLabel").textContent=exercise==="crunches"?"Hip angle":exercise==="squats"?"Knee angle":"Elbow angle";
   $("angleValue").textContent="—";
-  $("settingsName").textContent=exercise==="squats"?"Squat settings":"Push-up settings";
-  $("strictnessName").textContent=exercise==="squats"?"Squat strictness":"Push-up strictness";
-  $("framingHint").textContent=exercise==="squats"?"Phone upright, low and side-on. Keep one hip, knee and ankle in view; head and shoulders may be outside the frame. Wait for the spoken readiness cue.":"Phone upright, low to the floor, side-on. Fit your whole body in the preview. After starting the session, wait for the spoken readiness cue.";
+  $("settingsName").textContent=exercise==="crunches"?"Crunch settings":exercise==="squats"?"Squat settings":"Push-up settings";
+  $("strictnessName").textContent=exercise==="crunches"?"Crunch strictness":exercise==="squats"?"Squat strictness":"Push-up strictness";
+  $("framingHint").textContent=exercise==="crunches"?"Phone upright, low and side-on. Lie on your back, knees bent. Keep one shoulder, hip and knee visible; feet and head may be outside the frame. Wait for the spoken readiness cue.":exercise==="squats"?"Phone upright, low and side-on. Keep one hip, knee and ankle in view; head and shoulders may be outside the frame. Wait for the spoken readiness cue.":"Phone upright, low to the floor, side-on. Fit your whole body in the preview. After starting the session, wait for the spoken readiness cue.";
   $("activityState").textContent="Ready when you are";
   strictness=5;
-  try{setStrictness(localStorage.getItem(exercise==="squats"?SQUAT_STRICTNESS_KEY:STRICTNESS_KEY)??5);localStorage.setItem(EXERCISE_KEY,exercise);}catch(e){setStrictness(5);}
+  try{setStrictness(localStorage.getItem(strictnessKey())??5);localStorage.setItem(EXERCISE_KEY,exercise);}catch(e){setStrictness(5);}
 }
 try{$("announceFailures").checked=localStorage.getItem(FAIL_AUDIO_KEY)!=="false";selectExercise(localStorage.getItem(EXERCISE_KEY)??"pushups");}catch(e){selectExercise("pushups");}
 $("exerciseSelect").addEventListener("change",()=>selectExercise($("exerciseSelect").value));

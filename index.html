@@ -7,13 +7,13 @@
   <meta name="description" content="Private training tracker with camera-assisted repetition counting.">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=0.5.3">
+  <link rel="stylesheet" href="styles.css?v=0.6">
   <title>Dojo Tracker</title>
 </head>
 <body>
   <header class="topbar">
     <div>
-      <p class="eyebrow">PROTOTYPE 0.5.3</p>
+      <p class="eyebrow">PROTOTYPE 0.6</p>
       <h1>Dojo Tracker</h1>
     </div>
     <span class="privacy">Saved on this device</span>
@@ -23,7 +23,7 @@
     <section id="updateBanner" class="panel update-banner" hidden><span id="updateStatus" role="status"></span><button id="applyUpdate" class="button primary" hidden>Update now</button></section>
     <section class="panel setup">
       <div class="section-heading">
-        <div class="exercise-picker"><label class="eyebrow" for="exerciseSelect">EXERCISE</label><select id="exerciseSelect" aria-label="Exercise"><option value="pushups">Push-ups</option><option value="squats">Squats</option></select></div>
+        <div class="exercise-picker"><label class="eyebrow" for="exerciseSelect">EXERCISE</label><select id="exerciseSelect" aria-label="Exercise"><option value="pushups">Push-ups</option><option value="squats">Squats</option><option value="crunches">Crunches</option></select></div>
         <span id="cameraStatus" class="status">Camera off</span>
       </div>
       <div class="video-wrap">
@@ -111,8 +111,8 @@
     </details>
   </main>
 
-  <footer>Dojo Tracker · v0.5.3 · Your training data stays in this browser<br><button class="text-button" id="checkUpdates">Check for updates</button></footer>
+  <footer>Dojo Tracker · v0.6 · Your training data stays in this browser<br><button class="text-button" id="checkUpdates">Check for updates</button></footer>
 
-  <script type="module" src="app.js?v=0.5.3"></script>
+  <script type="module" src="app.js?v=0.6"></script>
 </body>
 </html>

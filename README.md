@@ -1,6 +1,6 @@
-# Dojo Tracker — v0.5.3
+# Dojo Tracker — v0.6
 
-This is an early, private-use Progressive Web App (PWA) prototype. It currently attempts camera-assisted push-up and squat repetition counting using MediaPipe Pose Landmarker.
+This is an early, private-use Progressive Web App (PWA) prototype. It currently attempts camera-assisted push-up, squat and crunch repetition counting using MediaPipe Pose Landmarker.
 
 ## Important limitations
 - This is a proof of concept, not a validated fitness product. The rep thresholds are deliberately simple and may miscount depending on camera angle, range of motion, clothing, lighting and body visibility.
@@ -21,7 +21,7 @@ For testing on an iPhone, the app must be served over HTTPS. A free static hosti
 
 ## Current controls
 - Start camera: requests camera permission and loads the pose model. Portrait preview fits the full sensor image without cropping; front camera is preferred.
-- Start session: begins a five-second countdown, then waits for a recognisable push-up position. Listen for the spoken readiness cue before starting.
+- Start session: begins a five-second countdown, then waits for the selected exercise’s starting position. Listen for the spoken readiness cue before starting.
 - Pause / Resume: suspend counting and the rest timer without discarding the current set.
 - Finish set: manually mark the current non-empty set complete.
 - Finish session: saves a session if at least one successful or failed attempt was recorded.
@@ -39,7 +39,7 @@ For testing on an iPhone, the app must be served over HTTPS. A free static hosti
 6. Improve backup/export and offline model availability.
 
 ## Updating an existing GitHub Pages installation
-Extract the ZIP and upload the eight files inside the dojo_tracker folder into the existing repository root, replacing the old files. Commit changes and wait for Pages to deploy. Open the existing web address; close and reopen the Home Screen app if necessary. Confirm the header says PROTOTYPE 0.5.3. Do not clear Safari data or remove the app simply to force a refresh; this can erase local history. Export a CSV before updating if you have records to protect. No new paid services are required.
+Extract the ZIP and upload the eight files inside the dojo_tracker folder into the existing repository root, replacing the old files. Commit changes and wait for Pages to deploy. Open the existing web address; close and reopen the Home Screen app if necessary. Confirm the header says PROTOTYPE 0.6. Do not clear Safari data or remove the app simply to force a refresh; this can erase local history. Export a CSV before updating if you have records to protect. No new paid services are required.
 
 ## Scope
 Push-up and squat counting are implemented as selectable single-exercise sessions. Crunches, automatic activity transitions, circuits and kata recognition remain future work. The push-up detector needs real iPhone testing, especially floor-level portrait framing, body visibility, repetition accuracy and speech.
@@ -93,3 +93,9 @@ Validated using synthetic movement tests, a mocked delayed speech engine, and nu
 - Reversal detection requires a coherent upward peak and at least 65 percent recovery in angle and height; small mid-repetition fluctuations no longer end an attempt. A valid return peak can complete a cycle at the next clear descent.
 - Original push-up recognition, camera capture/framing, strictness settings, local history, audio and 12-second inactivity rule remain unchanged. Buttons remain compatible with iPhone Voice Control.
 - Synthetic regression tests cover borderline depth, near-standing returns, brief rebound, shallow failures, prior squat cases and push-ups. In a replay of the same downsampled v0.5.2 report angles/heights with stationary geometry, old classifier accepted 21 and failed 3; revised classifier accepted 23 and failed 1. This isolated replay omits original raw landmarks and timing, so is not a guarantee of the real-world count or accuracy. Test on the phone.
+
+## v0.6 — Crunch detection
+- Select Crunches before starting the session. Use the same low, portrait, side-on camera; full frame remains recommended. Lie on your back with knees bent; keep one shoulder, hip and knee visible. Head, feet and arms are not required.
+- Wait for the spoken readiness cue. The detector measures torso-to-thigh angle and relative shoulder elevation, requires a return toward the lying reference, and rejects short completed attempts independently of the user’s chosen strictness. It ignores large hip/leg movement and tracking interruptions.
+- Crunch strictness is saved separately. All existing count announcements, failure feedback, 12-second inactivity, history and numeric test reports remain available. Push-up and squat detectors remain unchanged.
+- Initial thresholds are provisional: tested with synthetic landmark sequences, not yet with real crunch video on an iPhone. Select the exercise manually for now; automatic switching and combined workouts are future work. No new paid services.
