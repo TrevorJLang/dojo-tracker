@@ -7,13 +7,13 @@
   <meta name="description" content="Private training tracker with camera-assisted repetition counting.">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=0.5">
+  <link rel="stylesheet" href="styles.css?v=0.5.1">
   <title>Dojo Tracker</title>
 </head>
 <body>
   <header class="topbar">
     <div>
-      <p class="eyebrow">PROTOTYPE 0.5</p>
+      <p class="eyebrow">PROTOTYPE 0.5.1</p>
       <h1>Dojo Tracker</h1>
     </div>
     <span class="privacy">Saved on this device</span>
@@ -35,6 +35,7 @@
         </div>
       </div>
       <p id="poseStatus" class="tracking-status" role="status">Waiting for camera</p>
+      <p id="framingStatus" class="hint framing" role="status" hidden></p>
       <p class="hint framing" id="framingHint">Phone upright, low to the floor, side-on. Fit your whole body in the preview. After starting the session, wait for the spoken readiness cue.</p>
       <div class="controls">
         <button id="cameraButton" class="button secondary">Start camera</button>
@@ -69,6 +70,22 @@
       <div class="range-labels"><span>Loose</span><span>Strict</span></div>
       <p class="hint" id="strictnessHint">5 is balanced. Higher levels require more depth and extension. Adjust between sessions.</p>
     </details>
+    <details class="panel extras"><summary>Camera settings <span id="cameraSummary"></span></summary>
+      <label class="field-label" for="cameraFormat">Camera framing</label>
+      <select class="text-input" id="cameraFormat">
+        <option value="full">Full frame (recommended)</option>
+        <option value="portrait">Tall portrait (9:16 request)</option>
+        <option value="legacy">Original v0.5 camera</option>
+      </select>
+      <label class="field-label camera-label" for="cameraSource">Camera / lens</label>
+      <select class="text-input" id="cameraSource">
+        <option value="front">Front camera</option><option value="rear">Rear camera</option>
+      </select>
+      <label class="toggle"><input type="checkbox" id="preferWide" checked><span>Use widest available zoom, if supported</span></label>
+      <label class="toggle"><input type="checkbox" id="positionAudio" checked><span>Speak positioning guidance before session</span></label>
+      <p class="hint" id="cameraDetails">Start the camera to see its actual feed dimensions and options.</p>
+      <p class="hint">Stop the camera before changing framing or lens. More lenses may appear once permission is granted. Your browser may not expose every lens or honour the requested format.</p>
+    </details>
     <details class="panel extras"><summary>Audio settings</summary>
       <div class="section-heading"><div><p class="eyebrow">AUDIO</p><h2>Milestone announcements</h2></div></div>
       <label class="toggle"><input id="audioEnabled" type="checkbox" checked><span>Speak feedback and counts</span></label>
@@ -94,8 +111,8 @@
     </details>
   </main>
 
-  <footer>Dojo Tracker · v0.5 · Your training data stays in this browser<br><button class="text-button" id="checkUpdates">Check for updates</button></footer>
+  <footer>Dojo Tracker · v0.5.1 · Your training data stays in this browser<br><button class="text-button" id="checkUpdates">Check for updates</button></footer>
 
-  <script type="module" src="app.js?v=0.5"></script>
+  <script type="module" src="app.js?v=0.5.1"></script>
 </body>
 </html>

@@ -4,7 +4,7 @@ const $ = (id) => document.getElementById(id);
 const video = $("camera"), canvas = $("overlay"), ctx = canvas.getContext("2d");
 const STORAGE_KEY = "dojoTrackerSessionsV1";
 const DIAG_KEY = "dojoTrackerDiagnosticV3";
-const VERSION = "0.5";
+const VERSION = "0.5.1";
 const AUDIO_INTERVAL_KEY = "dojoTrackerAudioInterval";
 let audioInterval = 1;
 const STRICTNESS_KEY="dojoTrackerPushupStrictness", FAIL_AUDIO_KEY="dojoTrackerAnnounceFailures";
@@ -453,15 +453,157 @@ async function loadPose(){
   };
   try{landmarker=await PoseLandmarker.createFromOptions(vision,options);}catch(e){options.baseOptions.delegate="CPU";landmarker=await PoseLandmarker.createFromOptions(vision,options);}
 }
+// Camera controls are independent of the rep algorithms. Native sensor
+// framing is a request only: browsers can return a different aspect ratio.
+const CAMERA_PREF_KEY="dojoTrackerCameraPrefsV1";
+let cameraPrefs={format:"full",source:"front",wide:true,voice:true};
+let cameraDevices=[],cameraSetup=null,cameraPreview=[],framingCode="",framingSince=0,lastFramingVoice=0,spokenFraming="";
+function loadCameraPrefs(){
+  try{const saved=JSON.parse(localStorage.getItem(CAMERA_PREF_KEY)||"{}");
+    if(["full","portrait","legacy"].includes(saved.format))cameraPrefs.format=saved.format;
+    if(["front","rear"].includes(saved.source))cameraPrefs.source=saved.source;
+    if(typeof saved.wide==="boolean")cameraPrefs.wide=saved.wide;
+    if(typeof saved.voice==="boolean")cameraPrefs.voice=saved.voice;
+  }catch(e){}
+  $("cameraFormat").value=cameraPrefs.format;$("cameraSource").value=cameraPrefs.source;
+  $("preferWide").checked=cameraPrefs.wide;$("positionAudio").checked=cameraPrefs.voice;
+}
+function saveCameraPrefs(){
+  if(!stream&&!starting){
+    cameraPrefs.format=$("cameraFormat").value;
+    cameraPrefs.source=$("cameraSource").value;
+    cameraPrefs.wide=$("preferWide").checked;
+  }
+  cameraPrefs.voice=$("positionAudio").checked;
+  const stored={...cameraPrefs,source:cameraPrefs.source==="rear"?"rear":"front"};
+  try{localStorage.setItem(CAMERA_PREF_KEY,JSON.stringify(stored));}catch(e){}
+}
+function lockCameraSettings(locked){
+  for(const id of ["cameraFormat","cameraSource","preferWide"])$(id).disabled=locked;
+}
+function cameraConstraints(supported={}){
+  const source=cameraPrefs.source;
+  const selected=source.startsWith("device:")?cameraDevices[Number(source.slice(7))]:null;
+  const constraints=selected?{deviceId:{exact:selected.deviceId}}:{facingMode:{ideal:source==="rear"?"environment":"user"}};
+  if(cameraPrefs.format==="legacy")return {...constraints,width:{ideal:720},height:{ideal:1280}};
+  const full=cameraPrefs.format==="full";
+  const requested={...constraints,width:{ideal:full?960:720},height:{ideal:1280},aspectRatio:{ideal:full?.75:9/16}};
+  if(supported.resizeMode)requested.resizeMode={ideal:"none"};
+  return requested;
+}
+async function acquireCamera(){
+  const media=navigator.mediaDevices;
+  const requested=cameraConstraints(media.getSupportedConstraints?.()||{});
+  let fallback=false,newStream;
+  try{newStream=await media.getUserMedia({video:requested,audio:false});}
+  catch(e){
+    // Don't retry denied permissions, missing devices or hardware failures.
+    if(!["OverconstrainedError","TypeError"].includes(e.name))throw e;
+    const selection=requested.deviceId?{deviceId:requested.deviceId}:{facingMode:requested.facingMode};
+    fallback=true;newStream=await media.getUserMedia({video:{...selection,width:{ideal:720},height:{ideal:1280}},audio:false});
+  }
+  const track=newStream.getVideoTracks()[0];
+  // Assign first so failures in optional capability calls never leak a camera.
+  stream=newStream;
+  let caps={},before={},wideResult="not supported";
+  try{caps=track.getCapabilities?.()||{};before=track.getSettings?.()||{};}catch(e){}
+  if(cameraPrefs.format==="legacy")wideResult="original mode";
+  else if(!cameraPrefs.wide)wideResult="off";
+  else if(Number.isFinite(caps.zoom?.min)&&typeof track.applyConstraints==="function"){
+    try{
+      if(!Number.isFinite(before.zoom)||before.zoom>caps.zoom.min+.001)await track.applyConstraints({advanced:[{zoom:caps.zoom.min}]});
+      const actual=track.getSettings?.().zoom;
+      wideResult=Number.isFinite(actual)&&Math.abs(actual-caps.zoom.min)<.01?"minimum zoom requested and reported":"minimum zoom requested; actual unknown";
+    }catch(e){wideResult="zoom request unavailable";}
+  }
+  cameraSetup={format:cameraPrefs.format,source:cameraPrefs.source.startsWith("device:")?"listed camera":cameraPrefs.source,fallback,requested:{width:requested.width?.ideal,height:requested.height?.ideal,aspectRatio:requested.aspectRatio?.ideal,resizeMode:requested.resizeMode?.ideal},wideResult,zoomRange:Number.isFinite(caps.zoom?.min)?{min:caps.zoom.min,max:caps.zoom.max}:null};
+  return newStream;
+}
+async function refreshCameraDevices(){
+  try{
+    const devices=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==="videoinput"&&d.deviceId&&d.label);
+    // Only show camera names supplied by the browser; never send names or IDs in reports.
+    const old=cameraPrefs.source.startsWith("device:")?cameraDevices[Number(cameraPrefs.source.slice(7))]?.deviceId:null;
+    cameraDevices=devices;
+    const list=$("cameraSource");
+    while(list.options.length>2)list.remove(2);
+    devices.forEach((d,i)=>{const option=document.createElement("option");option.value="device:"+i;option.textContent=d.label;list.appendChild(option);});
+    if(old){const i=devices.findIndex(d=>d.deviceId===old);cameraPrefs.source=i>=0?"device:"+i:"front";}
+    list.value=cameraPrefs.source;
+  }catch(e){}
+}
+function cameraMetadata(){
+  let selected={};try{selected=stream?.getVideoTracks?.()[0]?.getSettings?.()||{};}catch(e){}
+  const properties=["width","height","aspectRatio","frameRate","facingMode","resizeMode","zoom"];
+  const actual=Object.fromEntries(properties.filter(k=>["number","string"].includes(typeof selected[k])).map(k=>[k,selected[k]]));
+  return {width:video.videoWidth,height:video.videoHeight,screenOrientation:typeof matchMedia==="function"?(matchMedia("(orientation: portrait)").matches?"portrait":"landscape"):"unknown",...cameraSetup,actual,preview:cameraPreview.slice(-20)};
+}
+function updateCameraDetails(){
+  const info=cameraMetadata(),ratio=info.width&&info.height?info.width+"/"+info.height:"";
+  if(!ratio)return;
+  const format=info.width>info.height?"landscape":info.width<info.height?"portrait":"square";
+  $("cameraSummary").textContent="· "+info.width+" × "+info.height;
+  const msg="Actual feed: "+info.width+" × "+info.height+" ("+format+"). "+(info.fallback?"Compatibility fallback. ":"")+
+    (Number.isFinite(info.actual.zoom)?"Zoom "+info.actual.zoom+"×. ":"")+
+    (info.wideResult?"Wide view: "+info.wideResult+".":"");
+  $("cameraDetails").textContent=msg;
+  const rear=info.actual.facingMode==="environment"||(!info.actual.facingMode&&cameraPrefs.source==="rear");
+  video.parentElement?.classList.toggle("rear",rear);
+}
+function resetFraming(){
+  cameraPreview=[];framingCode="";framingSince=0;lastFramingVoice=0;spokenFraming="";
+  $("framingStatus").hidden=true;
+}
+function classifyFraming(result){
+  const p=result.landmarks?.[0];
+  if(!p)return {code:"no_body",text:"Move into the camera view."};
+  const inFrame=i=>visible(p[i],.38);
+  const head=[0,7,8].some(inFrame);
+  const legs=[[11,23,25,27],[12,24,26,28]].find(ids=>ids.every(inFrame));
+  const nearEdge=i=>p[i]&&(p[i].x<.025||p[i].x>.975||p[i].y<.025||p[i].y>.975);
+  // Require only one reliable side for side-on framing; do not require both.
+  if(exercise==="squats"){
+    if(!head)return {code:"head_missing",text:"Head not fully visible. Check the top of the frame."};
+    if(![27,28].some(inFrame))return {code:"feet_missing",text:"Feet not fully visible. Check the bottom of the frame."};
+    if(!legs)return {code:"legs_missing",text:"Keep hips, knees and feet in view, side on."};
+    const headPoint=[0,7,8].find(inFrame);
+    if(nearEdge(headPoint)||legs.some(nearEdge))return {code:"near_edge",text:"Body near the edge of the frame. Try a wider view if available."};
+    const measured=measureSquatSide(p,legs);
+    if(measured?.standing)return {code:"ready",text:"Standing body in view."};
+    return {code:"stand",text:"Stand side on to the camera."};
+  }
+  // Push-up camera positioning can be judged after the user gets down.
+  const side=sideIds.find(ids=>measureSide(p,null,ids)?.horizontal);
+  if(side&&[side[0],side[2],side[3]].every(i=>!nearEdge(i)))return {code:"ready",text:"Push-up position in view."};
+  if(side)return {code:"near_edge",text:"Body near the edge of the frame. Check your position."};
+  return {code:"pushup_wait",text:"Get into push-up position to check framing."};
+}
+function guideFraming(result,now=Date.now()){
+  if(session||!stream)return; // Never interrupt an active session or countdown.
+  const status=classifyFraming(result);
+  if(status.code!==framingCode){framingCode=status.code;framingSince=now;return;}
+  if(now-framingSince<900)return;
+  const el=$("framingStatus");el.hidden=false;el.textContent=status.text;
+  el.classList.toggle("warn",status.code!=="ready");
+  if(cameraPreview.at(-1)?.code!==status.code){
+    cameraPreview.push({code:status.code});if(cameraPreview.length>20)cameraPreview.shift();
+  }
+  if(!$("positionAudio").checked||status.code===spokenFraming||now-lastFramingVoice<6500||speechActive||feedbackQueue.length)return;
+  if(status.code==="no_body"&&now-framingSince<3500)return;
+  if(status.code==="pushup_wait")return; // No repeated request while user is standing.
+  spokenFraming=status.code;lastFramingVoice=now;speak(status.text);
+}
+loadCameraPrefs();
+for(const id of ["cameraFormat","cameraSource","preferWide","positionAudio"])$(id).addEventListener("change",saveCameraPrefs);
 async function startCamera(){
   if(starting||stream)return;
-  starting=true; $("cameraButton").disabled=true;
+  saveCameraPrefs();starting=true; $("cameraButton").disabled=true;lockCameraSettings(true);resetFraming();
   // Speak from this direct tap to initialise audio on browsers that require interaction.
   speak("Starting camera");
   try{
     setStatus("Starting camera","Allow camera access");
-    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"user"},width:{ideal:720},height:{ideal:1280}},audio:false});
-    video.srcObject=stream; await video.play();
+    stream=await acquireCamera();
+    video.srcObject=stream; await video.play();updateCameraDetails();await refreshCameraDevices();
     $("videoMessage").hidden=true; bodyAnnounced=false; resetReadiness(); lastVideoTime=-1;
     setStatus("Camera on","Loading pose model…");
     await loadPose();
@@ -480,8 +622,8 @@ function detectLoop(){
   const now=performance.now();
   if(video.readyState>=2 && video.videoWidth && video.currentTime!==lastVideoTime && now-lastFrameAt>=50 && landmarker){
     lastVideoTime=video.currentTime;lastFrameAt=now;
-    if(canvas.width!==video.videoWidth||canvas.height!==video.videoHeight){canvas.width=video.videoWidth;canvas.height=video.videoHeight;}
-    try{onPose(landmarker.detectForVideo(video,now));}
+    if(canvas.width!==video.videoWidth||canvas.height!==video.videoHeight){canvas.width=video.videoWidth;canvas.height=video.videoHeight;updateCameraDetails();resetReadiness();}
+    try{const result=landmarker.detectForVideo(video,now);onPose(result);guideFraming(result);}
     catch(e){console.error(e);poseStatus("Tracking error — restart camera");resetMovement();if(session&&!paused)togglePause();return;}
   }
   raf=requestAnimationFrame(detectLoop);
@@ -489,7 +631,7 @@ function detectLoop(){
 function stopCamera(){
   if(session) finishSession();
   cancelAnimationFrame(raf); if(stream) stream.getTracks().forEach(t=>t.stop());
-  stream=null; video.srcObject=null; ctx.clearRect(0,0,canvas.width,canvas.height);
+  stream=null;lockCameraSettings(false);$("framingStatus").hidden=true; video.srcObject=null; ctx.clearRect(0,0,canvas.width,canvas.height);
   $("videoMessage").hidden=false; $("cameraButton").textContent="Start camera";
   $("sessionButton").disabled=true; setStatus("Camera off","Waiting for camera");resetMovement();
 }
@@ -504,8 +646,8 @@ function togglePause(){
 function startSession(){
   if(!stream || session || starting || !landmarker) return;
   session={start:new Date().toISOString(),sets:[],strictness,exercise}; total=0;failedTotal=0; $("strictness").disabled=true;$("exerciseSelect").disabled=true;sets=0;reps=0;activeSet=null;paused=false;resetReadiness();lastCountAt=0;lastRepAt=Date.now();
-  countdownUntil=Date.now()+5000;countdownSpoken=5;lastSampleAt=0;
-  report=$("recordDiagnostics").checked?{version:VERSION,exercise,strictness,announceFailures:$("announceFailures").checked,startedAt:Date.now(),camera:{width:video.videoWidth,height:video.videoHeight},samples:[],events:[],truncated:false}:null;
+  $("framingStatus").hidden=true;countdownUntil=Date.now()+5000;countdownSpoken=5;lastSampleAt=0;
+  report=$("recordDiagnostics").checked?{version:VERSION,exercise,strictness,announceFailures:$("announceFailures").checked,startedAt:Date.now(),camera:cameraMetadata(),samples:[],events:[],truncated:false}:null;
   diagnosticEvent("session_started");
   $("pauseButton").disabled=false;$("pauseButton").textContent="Pause";$("cameraButton").disabled=true;
   $("sessionButton").disabled=true;$("finishSessionButton").disabled=false;$("finishSetButton").disabled=false;
@@ -536,7 +678,7 @@ function updateReportStatus(){
 }
 async function exportReport(){
   if(!lastReport)return;
-  const file=new File([JSON.stringify(lastReport,null,2)],"dojo-tracker-test-v05.json",{type:"application/json"});
+  const file=new File([JSON.stringify(lastReport,null,2)],"dojo-tracker-test-v051.json",{type:"application/json"});
   try{if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file],title:"Dojo Tracker test report"});return;}}catch(e){if(e.name==="AbortError")return;}
   const url=URL.createObjectURL(file),a=document.createElement("a");a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
 }
@@ -567,7 +709,7 @@ function selectExercise(value){
   $("exerciseSelect").disabled=false;
   const next=value==="squats"?"squats":"pushups";
   if(next!==exercise){reps=total=sets=failedTotal=0;updateStats();$("restValue").textContent="—";}
-  exercise=next;
+  exercise=next;resetFraming();
   $("exerciseSelect").value=exercise;resetReadiness();
   $("angleLabel").textContent=exercise==="squats"?"Knee angle":"Elbow angle";
   $("angleValue").textContent="—";

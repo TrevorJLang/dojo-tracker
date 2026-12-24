@@ -63,3 +63,9 @@ footer{padding:2px 12px 12px}
 .exercise-picker .eyebrow{margin:0}
 #exerciseSelect{background:var(--panel2);border:1px solid var(--line);border-radius:9px;color:var(--text);font:700 16px system-ui;min-height:36px;padding:4px 24px 4px 9px;max-width:100%}
 #exerciseSelect:disabled{opacity:.85}
+
+.camera-label{margin-top:10px}
+#cameraSummary{color:var(--accent);font-weight:500;font-size:12px}
+#framingStatus{color:var(--accent);font-weight:650}
+#framingStatus.warn{color:#ffd166}
+.video-wrap.rear video,.video-wrap.rear canvas{transform:none}

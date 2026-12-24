@@ -1,4 +1,4 @@
-# Dojo Tracker — v0.5
+# Dojo Tracker — v0.5.1
 
 This is an early, private-use Progressive Web App (PWA) prototype. It currently attempts camera-assisted push-up and squat repetition counting using MediaPipe Pose Landmarker.
 
@@ -39,7 +39,7 @@ For testing on an iPhone, the app must be served over HTTPS. A free static hosti
 6. Improve backup/export and offline model availability.
 
 ## Updating an existing GitHub Pages installation
-Extract the ZIP and upload the eight files inside the dojo_tracker folder into the existing repository root, replacing the old files. Commit changes and wait for Pages to deploy. Open the existing web address; close and reopen the Home Screen app if necessary. Confirm the header says PROTOTYPE 0.5. Do not clear Safari data or remove the app simply to force a refresh; this can erase local history. Export a CSV before updating if you have records to protect. No new paid services are required.
+Extract the ZIP and upload the eight files inside the dojo_tracker folder into the existing repository root, replacing the old files. Commit changes and wait for Pages to deploy. Open the existing web address; close and reopen the Home Screen app if necessary. Confirm the header says PROTOTYPE 0.5.1. Do not clear Safari data or remove the app simply to force a refresh; this can erase local history. Export a CSV before updating if you have records to protect. No new paid services are required.
 
 ## Scope
 Push-up and squat counting are implemented as selectable single-exercise sessions. Crunches, automatic activity transitions, circuits and kata recognition remain future work. The push-up detector needs real iPhone testing, especially floor-level portrait framing, body visibility, repetition accuracy and speech.
@@ -68,3 +68,12 @@ Validated using synthetic movement tests, a mocked delayed speech engine, and nu
 - The 12-second inactivity timer, pause, failure feedback, milestone speech and push-up cycle algorithm are unchanged.
 - History, report and CSV identify exercises; historical sessions without an exercise field are shown as push-ups. The new Exercise column is appended to the CSV.
 - Tested with synthetic landmark sequences (20 valid and 5 shallow squats, low/high strictness, pause, stepping, occlusion, countdown, inactivity, and separate settings), plus the full v0.4.1 push-up regression suite. Real iPhone squat accuracy has not yet been tested.
+
+
+## v0.5.1 — camera framing
+- Camera settings: Full frame (default) requests 960 × 1280, 3:4, with native/no-resize preference where supported. Tall portrait requests 720 × 1280, 9:16. Original v0.5 mode requests the old settings without the new zoom preference. All are requests, not guarantees of sensor orientation or wider field of view; the browser may return a landscape frame. No software crop, stretch or rotation is applied to the tracking image.
+- Front camera by default. Rear camera and any browser-listed camera options are available after permission. Stop the camera before selecting a different format/lens, then restart to apply it. Listed device selections stay only for the current page; front/rear choices and other settings are saved.
+- Widest available zoom requests the minimum zoom only if the browser exposes a zoom capability. It does not guarantee access to an ultra-wide lens. Original v0.5 mode does not modify zoom. On overconstrained requests a compatibility capture is tried once; permission failures are not retried.
+- Camera settings display actual video dimensions, orientation, and zoom availability. Reports include requested format, returned video/track dimensions, screen orientation, zoom status, and recent pre-session framing statuses, but not device identifiers, labels, images or video.
+- Stable, rate-limited audio guidance before the session helps check standing head/feet visibility and framing. No new announcements interrupt an active session. Both counting algorithms and the 12-second inactivity timer remain unchanged.
+- Tested with mocked media APIs, synthetic movement tests and the full v0.5 regression suite. Real iPhone camera format/zoom capabilities and reduced standing distance remain to be verified.
