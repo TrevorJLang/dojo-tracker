@@ -7,13 +7,13 @@
   <meta name="description" content="Private training tracker with camera-assisted repetition counting.">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=0.2">
   <title>Dojo Tracker</title>
 </head>
 <body>
   <header class="topbar">
     <div>
-      <p class="eyebrow">PERSONAL TRAINING</p>
+      <p class="eyebrow">PROTOTYPE 0.2</p>
       <h1>Dojo Tracker</h1>
     </div>
     <span class="privacy">Saved on this device</span>
@@ -33,7 +33,8 @@
           <span>Start the camera to check your position.</span>
         </div>
       </div>
-      <p class="hint">Position your iPhone low to the floor, in landscape orientation, side-on to you. Keep your head, shoulders, hips, elbows and wrists visible. Use good lighting.</p>
+      <p id="poseStatus" class="tracking-status" role="status">Waiting for camera</p>
+      <p class="hint framing">Phone upright, low to the floor, side-on. Fit your whole body in the preview, including feet. Use good lighting.</p>
       <div class="controls">
         <button id="cameraButton" class="button secondary">Start camera</button>
         <button id="sessionButton" class="button primary" disabled>Start session</button>
@@ -46,35 +47,38 @@
       <article class="stat"><span class="stat-label">SETS</span><strong id="setCount">0</strong><small>completed</small></article>
     </section>
 
-    <section class="panel">
-      <div class="section-heading"><div><p class="eyebrow">LIVE TRACKING</p><h2 id="activityState">Ready when you are</h2></div><span id="poseStatus" class="status muted">Waiting for camera</span></div>
+    <section class="panel live-panel">
+      <div class="section-heading"><div><p class="eyebrow">LIVE TRACKING</p><h2 id="activityState">Ready when you are</h2></div></div>
       <div class="live-row">
         <div><span class="stat-label">Last detected movement</span><strong id="angleValue">—</strong></div>
         <div><span class="stat-label">Rest / inactivity</span><strong id="restValue">—</strong></div>
       </div>
       <div class="controls compact">
+        <button id="pauseButton" class="button secondary" disabled>Pause</button>
         <button id="finishSetButton" class="button secondary" disabled>Finish set</button>
         <button id="finishSessionButton" class="button danger" disabled>Finish session</button>
       </div>
-      <p class="hint">This is an early camera-counting prototype. It estimates repetitions from your elbow movement; check the count against your actual reps.</p>
+
     </section>
 
-    <section class="panel">
+    <details class="panel extras"><summary>Audio settings</summary>
       <div class="section-heading"><div><p class="eyebrow">AUDIO</p><h2>Milestone announcements</h2></div></div>
       <label class="toggle"><input id="audioEnabled" type="checkbox" checked><span>Speak milestone counts</span></label>
       <label class="field-label" for="milestones">Announce at (comma-separated reps)</label>
       <input id="milestones" class="text-input" value="10,20,30,40,50,60,70,80,90,100">
-    </section>
+      <button id="testAudio" class="button secondary audio-test">Test audio</button>
+      <p class="hint">You will hear body detected once per camera start, set totals and the selected milestones when audio is on.</p>
+    </details>
 
-    <section class="panel">
+    <details class="panel extras"><summary>Training history and CSV export</summary>
       <div class="section-heading"><div><p class="eyebrow">TRAINING LOG</p><h2>Recent sessions</h2></div><button id="exportButton" class="text-button">Export CSV</button></div>
       <div id="history" class="history-empty">Your completed sessions will appear here.</div>
       <button id="clearHistoryButton" class="text-button subtle">Clear local history</button>
-    </section>
+    </details>
   </main>
 
-  <footer>Dojo Tracker · Early prototype · Your training data stays in this browser</footer>
+  <footer>Dojo Tracker · v0.2 · Your training data stays in this browser</footer>
 
-  <script type="module" src="app.js"></script>
+  <script type="module" src="app.js?v=0.2"></script>
 </body>
 </html>
