@@ -1,4 +1,4 @@
-# Dojo Tracker — v0.7.1
+# Dojo Tracker — v0.7.2
 
 This is an early, private-use Progressive Web App (PWA) prototype. It currently attempts camera-assisted push-up, squat and crunch repetition counting using MediaPipe Pose Landmarker.
 
@@ -119,3 +119,9 @@ Allow up to 2 degrees of projected hip-angle shortfall only if shoulder lift exc
 ## v0.7.1 — Workout screen and reporting
 - Workout keeps only exercise selection, camera and session controls, live counts and a completed-session report. Settings & utilities opens a separate in-app page with strictness, camera, audio, diagnostic tools, training history, CSV export and update check. No page reload or data migration. Settings is disabled while a session is active; opening it with the camera running outside a session stops the camera so the hidden preview does not continue capturing.
 - The completed session report shows total reps, sets, failures, elapsed session time (including rest), a per-exercise summary and expandable chronological set-by-set breakdown. Saved sessions offer the same detail, including all up to 200 retained records. Older records with missing failure counts display a dash. Existing CSV columns and storage keys unchanged. No exercise detector changes.
+
+## v0.7.2 — Optional auto camera and Sensei commands
+- In Settings & utilities > Camera settings, enable automatic camera startup when opening Workout. Off by default; browser/OS permission prompts remain authoritative. A blocked auto attempt stops and shows a manual Start camera fallback; it does not repeatedly ask.
+- In Sensei voice commands, enable the experimental recognizer (off by default). It runs only while the Workout page is visible and the camera and model are ready; manual Listen/Retry or Stop listening is available. It uses browser-native Web Speech recognition with Australian English; the browser may process audio through its own speech service. No raw audio or transcripts are stored by Dojo Tracker; no paid API has been added.
+- Commands must begin with Sensei and match one of six phrases: start session, pause, resume, finish set, finish session, summary. No interim results or unprefixed speech are acted upon. The recognizer stops on hiding the page, stopping camera, leaving Workout, or disabling the option. It permits bounded reconnection after a normal end; permission/errors require manual retry. Manual workout controls and all existing exercise recognition and reports remain unchanged.
+- Safari/Home Screen speech recognition and camera permission persistence vary by iOS version; tested with simulated browser APIs, not an actual iPhone. Native support must be verified on device.

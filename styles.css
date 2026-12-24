@@ -108,3 +108,8 @@ main{grid-template-columns:minmax(0,1fr)}
  .workout-page .live-panel{grid-column:2;grid-row:2}
  .workout-page .session-report{grid-column:1/-1;grid-row:auto}
 }
+
+.sensei-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;margin-top:6px;border:1px solid var(--line);border-radius:9px;color:var(--muted);font-size:12px}
+.sensei-bar .text-button{min-height:32px;padding:4px 8px;white-space:nowrap}
+.sensei-bar[data-listening="true"]{color:var(--accent)}
+.command-list{font-size:13px;line-height:1.7;margin:10px 0;padding-left:22px;color:var(--text)}

@@ -4,7 +4,7 @@ const $ = (id) => document.getElementById(id);
 const video = $("camera"), canvas = $("overlay"), ctx = canvas.getContext("2d");
 const STORAGE_KEY = "dojoTrackerSessionsV1";
 const DIAG_KEY = "dojoTrackerDiagnosticV3";
-const VERSION = "0.7.1";
+const VERSION = "0.7.2";
 const AUDIO_INTERVAL_KEY = "dojoTrackerAudioInterval";
 let audioInterval = 1;
 const STRICTNESS_KEY="dojoTrackerPushupStrictness", FAIL_AUDIO_KEY="dojoTrackerAnnounceFailures";
@@ -846,27 +846,38 @@ function guideFraming(result,now=Date.now()){
 }
 loadCameraPrefs();
 for(const id of ["cameraFormat","cameraSource","preferWide","positionAudio"])$(id).addEventListener("change",saveCameraPrefs);
-async function startCamera(){
-  if(starting||stream)return;
+let cameraStartEpoch=0;
+async function startCamera(automatic=false){
+  if(starting||stream||document.hidden||visiblePage!=="workout")return;
+  const epoch=++cameraStartEpoch;
+  const cancelled=()=>epoch!==cameraStartEpoch||document.hidden||visiblePage!=="workout";
   saveCameraPrefs();starting=true; $("settingsNav").disabled=true;$("cameraButton").disabled=true;lockCameraSettings(true);resetFraming();
   // Speak from this direct tap to initialise audio on browsers that require interaction.
   speak("Starting camera");
   try{
     setStatus("Starting camera","Allow camera access");
-    stream=await acquireCamera();
+    const acquired=await acquireCamera();
+    if(cancelled()){acquired.getTracks().forEach(t=>t.stop());return;}
+    stream=acquired;
     video.srcObject=stream; await video.play();updateCameraDetails();await refreshCameraDevices();
     $("videoMessage").hidden=true; bodyAnnounced=false; resetReadiness(); lastVideoTime=-1;
     setStatus("Camera on","Loading pose model…");
     await loadPose();
+    if(cancelled()){if(stream)stopCamera();return;}
     $("cameraButton").textContent="Stop camera";
     $("sessionButton").disabled=false; setStatus("Camera on","Waiting for body");
     lastFrameAt=0;
     detectLoop();
   }catch(e){
+    const wasCancelled=cancelled();
     console.error(e); stopCamera();
-    poseStatus("Camera/model unavailable");
-    alert("Could not start camera tracking. Check camera permissions, internet and HTTPS. Details: "+e.message);
-  }finally{starting=false;$("cameraButton").disabled=false;$("settingsNav").disabled=!!session;}
+    if(!wasCancelled){
+      poseStatus(automatic?"Automatic camera unavailable — tap Start camera":"Camera/model unavailable");
+      if(!automatic)alert("Could not start camera tracking. Check camera permissions, internet and HTTPS. Details: "+e.message);
+    }
+  }finally{starting=false;$("cameraButton").disabled=false;$("settingsNav").disabled=!!session;
+    if(stream&&!cancelled()){senseiManualStop=false;senseiBlocked=false;startSensei();}else if(!stream)refreshSenseiBar();
+  }
 }
 function detectLoop(){
   if(!stream) return;
@@ -880,11 +891,12 @@ function detectLoop(){
   raf=requestAnimationFrame(detectLoop);
 }
 function stopCamera(){
+  cameraStartEpoch++;stopSensei();
   if(session) finishSession();
   cancelAnimationFrame(raf); if(stream) stream.getTracks().forEach(t=>t.stop());
   stream=null;lockCameraSettings(false);$("framingStatus").hidden=true; video.srcObject=null; ctx.clearRect(0,0,canvas.width,canvas.height);
   $("videoMessage").hidden=false; $("cameraButton").textContent="Start camera";
-  $("sessionButton").disabled=true; setStatus("Camera off","Waiting for camera");resetMovement();
+  $("sessionButton").disabled=true; setStatus("Camera off","Waiting for camera");resetMovement();refreshSenseiBar();
 }
 function togglePause(){
   if(!session)return;
@@ -902,7 +914,9 @@ function showPage(page){
   visiblePage=page;
   $("workoutPage").hidden=page!=="workout";$("settingsPage").hidden=page!=="settings";
   $("settingsNav").hidden=page==="settings";
-  if(page==="settings")renderHistory();
+  if(page==="settings"){stopSensei();renderHistory();}
+  else if(autoCameraEnabled&&!stream&&!starting)startCamera(true);
+  else {refreshSenseiBar();startSensei();}
   if(typeof window.scrollTo==="function")window.scrollTo(0,0);
   const next=page==="settings"?$("workoutNav"):$("settingsNav");
   next.focus?.({preventScroll:true});
@@ -972,6 +986,7 @@ function finishSession(){
     updateReportStatus();}
   session=null;lockAutoLevels(false);if(mode==="auto")resetAuto(); $("strictness").disabled=false;$("exerciseSelect").disabled=false; paused=false; $("pauseButton").disabled=true;$("pauseButton").textContent="Pause";$("cameraButton").disabled=false; $("sessionButton").disabled=!stream;$("finishSessionButton").disabled=true;$("finishSetButton").disabled=true;
   $("activityState").textContent="Session finished";
+  lastFinishedForSensei=completed;
   $("settingsNav").disabled=false;showSessionReport(completed);renderHistory();
 }
 function updateReportStatus(){
@@ -980,7 +995,7 @@ function updateReportStatus(){
 }
 async function exportReport(){
   if(!lastReport)return;
-  const file=new File([JSON.stringify(lastReport,null,2)],"dojo-tracker-test-v071.json",{type:"application/json"});
+  const file=new File([JSON.stringify(lastReport,null,2)],"dojo-tracker-test-v072.json",{type:"application/json"});
   try{if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file],title:"Dojo Tracker test report"});return;}}catch(e){if(e.name==="AbortError")return;}
   const url=URL.createObjectURL(file),a=document.createElement("a");a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
 }
@@ -1033,6 +1048,125 @@ function selectExercise(value){
   strictness=5;
   try{setStrictness(localStorage.getItem(strictnessKey())??5);localStorage.setItem(EXERCISE_KEY,mode);}catch(e){setStrictness(5);}
 }
+// Optional launch preferences. Browser/OS permission remains authoritative.
+const AUTO_CAMERA_KEY="dojoTrackerAutoCamera", SENSEI_KEY="dojoTrackerSensei";
+function savedOptIn(key){try{return localStorage.getItem(key)==="true";}catch(e){return false;}}
+let autoCameraEnabled=savedOptIn(AUTO_CAMERA_KEY),senseiEnabled=savedOptIn(SENSEI_KEY);
+let senseiRecognizer=null,senseiRetryTimer=null,senseiStartTimer=null,senseiListening=false;
+let senseiManualStop=false,senseiBlocked=false,senseiRapidEnds=0,senseiStartedAt=0,senseiLastCommand="",senseiLastAt=0,lastFinishedForSensei=null;
+let senseiMessage="";
+const senseiConstructor=()=>window.SpeechRecognition||window.webkitSpeechRecognition;
+function senseiEligible(){return senseiEnabled&&!!stream&&!!landmarker&&!starting&&!document.hidden&&visiblePage==="workout";}
+function refreshSenseiBar(){
+  $("senseiBar").hidden=!senseiEnabled||visiblePage!=="workout";
+  const supported=!!senseiConstructor(),eligible=senseiEligible();
+  const label=!supported?"Sensei unavailable in this browser":!stream?"Sensei ready when camera is on":starting?"Sensei waiting for camera":senseiMessage||(senseiListening?"Sensei listening":"Sensei not listening");
+  $("senseiStatus").textContent=label;
+  $("senseiListen").hidden=!supported||!eligible;
+  $("senseiListen").textContent=senseiListening||senseiRecognizer||senseiRetryTimer!==null?"Stop listening":senseiBlocked?"Retry":"Listen";
+  $("senseiBar").setAttribute?.("data-listening",String(senseiListening));
+}
+function stopSensei(message=""){
+  if(senseiRetryTimer!==null){clearTimeout(senseiRetryTimer);senseiRetryTimer=null;}
+  if(senseiStartTimer!==null){clearTimeout(senseiStartTimer);senseiStartTimer=null;}
+  const old=senseiRecognizer;senseiRecognizer=null;senseiListening=false;senseiMessage=message;
+  if(old)try{old.abort();}catch(e){}
+  refreshSenseiBar();
+}
+function parseSenseiCommand(transcript){
+  const phrase=String(transcript??"").toLowerCase().replace(/[^a-z ]/g," ").replace(/ +/g," ").trim();
+  const m=phrase.match(/^(?:sensei|sensai|sensay|sen sei|sense say) (start session|pause|resume|finish set|finish session|summary)$/);
+  return m?.[1]??null;
+}
+function senseiSummary(){
+  if(session&&mode==="auto"){
+    const counts=EXERCISES.map(e=>exerciseName(e)+" "+exerciseTotals[e].reps+(exerciseTotals[e].failed?", "+exerciseTotals[e].failed+" failed":""));
+    return counts.join(". ")+". Total "+total+" reps, "+sets+" sets completed.";
+  }
+  if(session)return exerciseName()+", "+total+" repetitions, "+sets+" sets completed"+(failedTotal?", "+failedTotal+" failed":"")+".";
+  const r=lastFinishedForSensei;
+  if(!r)return "No workout recorded in this visit.";
+  const grouped=emptyExerciseTotals();
+  for(const set of r.sets??[]){const e=reportExercise(set,r);if(!e)continue;grouped[e].reps+=numberOrZero(set.reps);grouped[e].failed+=numberOrZero(set.failed);grouped[e].sets++;}
+  const lines=EXERCISES.filter(e=>grouped[e].sets).map(e=>exerciseName(e)+" "+grouped[e].reps+(grouped[e].failed?", "+grouped[e].failed+" failed":""));
+  return "Last session. "+r.totalReps+" repetitions, "+r.totalSets+" sets. "+lines.join(". ")+".";
+}
+function executeSensei(command){
+  if(!senseiEligible()||senseiManualStop||senseiBlocked)return false;
+  if(!["start session","pause","resume","finish set","finish session","summary"].includes(command))return false;
+  const now=Date.now();
+  if(command===senseiLastCommand&&now-senseiLastAt<2000)return false;
+  senseiLastCommand=command;senseiLastAt=now;
+  // Record accepted command names only, not raw voice transcripts.
+  diagnosticEvent("voice_command",{command});
+  switch(command){
+    case "start session":if(!session){startSession();diagnosticEvent("voice_command",{command});}else speak("Session already started");break;
+    case "pause":if(session&&!paused)togglePause();else speak("No active workout to pause");break;
+    case "resume":if(session&&paused)togglePause();else speak("No paused session");break;
+    case "finish set":if(session&&activeSet)finishSet("Voice command");else speak("No active set");break;
+    case "finish session":if(session){finishSession();$("sessionReport").scrollIntoView?.({block:"start",behavior:"auto"});}else speak("No active session");break;
+    case "summary":speak(senseiSummary());break;
+  }
+  return true;
+}
+function failSensei(message){
+  senseiBlocked=true;stopSensei(message+" — tap Retry");
+}
+function startSensei(userGesture=false){
+  if(userGesture){senseiBlocked=false;senseiManualStop=false;senseiRapidEnds=0;senseiMessage="";}
+  if(!senseiEligible()||senseiManualStop||senseiBlocked||senseiRecognizer||senseiRetryTimer!==null){refreshSenseiBar();return;}
+  const Recognition=senseiConstructor();
+  if(!Recognition){refreshSenseiBar();return;}
+  let r;
+  try{
+    r=new Recognition();r.lang="en-AU";r.continuous=true;r.interimResults=false;r.maxAlternatives=1;
+    senseiRecognizer=r;senseiMessage="Starting Sensei…";senseiStartedAt=Date.now();
+    r.onstart=()=>{if(senseiRecognizer!==r)return;if(senseiStartTimer!==null){clearTimeout(senseiStartTimer);senseiStartTimer=null;}senseiListening=true;senseiStartedAt=Date.now();senseiMessage="Sensei listening";refreshSenseiBar();};
+    r.onresult=event=>{
+      if(senseiRecognizer!==r||!senseiEligible())return;
+      for(let i=event.resultIndex??0;i<event.results.length;i++){
+        const result=event.results[i];if(!result.isFinal)continue;
+        const command=parseSenseiCommand(result[0]?.transcript);
+        if(command){executeSensei(command);break;}
+      }
+    };
+    r.onerror=event=>{
+      if(senseiRecognizer!==r)return;
+      if(event.error==="no-speech")return; // normal end will restart if allowed
+      const denied=["not-allowed","service-not-allowed"].includes(event.error);
+      failSensei(denied?"Microphone or speech permission unavailable":"Voice recognition unavailable");
+    };
+    r.onend=()=>{
+      if(senseiRecognizer!==r)return;
+      const lifetime=Date.now()-senseiStartedAt;
+      if(senseiStartTimer!==null){clearTimeout(senseiStartTimer);senseiStartTimer=null;}
+      senseiRecognizer=null;senseiListening=false;
+      if(!senseiEligible()||senseiManualStop||senseiBlocked){refreshSenseiBar();return;}
+      senseiRapidEnds=lifetime<2500?senseiRapidEnds+1:0;
+      if(senseiRapidEnds>=2){failSensei("Voice recognition stopped");return;}
+      senseiMessage="Reconnecting Sensei…";refreshSenseiBar();
+      senseiRetryTimer=setTimeout(()=>{senseiRetryTimer=null;startSensei();},800);
+    };
+    senseiStartTimer=setTimeout(()=>{if(senseiRecognizer===r&&!senseiListening)failSensei("Voice recognition did not start");},8000);
+    r.start();
+    refreshSenseiBar();
+  }catch(e){failSensei("Voice recognition unavailable");}
+}
+function setAutoCamera(value){autoCameraEnabled=!!value;try{localStorage.setItem(AUTO_CAMERA_KEY,String(autoCameraEnabled));}catch(e){}}
+function setSensei(value){
+  senseiEnabled=!!value;try{localStorage.setItem(SENSEI_KEY,String(senseiEnabled));}catch(e){}
+  if(!senseiEnabled)stopSensei();else{senseiManualStop=false;senseiBlocked=false;senseiRapidEnds=0;startSensei();}
+  refreshSenseiBar();
+}
+$("autoCamera").checked=autoCameraEnabled;
+$("senseiEnabled").checked=senseiEnabled;
+$("autoCamera").addEventListener("change",()=>setAutoCamera($("autoCamera").checked));
+$("senseiEnabled").addEventListener("change",()=>setSensei($("senseiEnabled").checked));
+$("senseiListen").addEventListener("click",()=>{
+  if(senseiRecognizer||senseiRetryTimer!==null){senseiManualStop=true;stopSensei("Sensei stopped");}
+  else startSensei(true);
+});
+refreshSenseiBar();
 try{$("announceFailures").checked=localStorage.getItem(FAIL_AUDIO_KEY)!=="false";selectExercise(localStorage.getItem(EXERCISE_KEY)??"pushups");}catch(e){selectExercise("pushups");}
 $("exerciseSelect").addEventListener("change",()=>selectExercise($("exerciseSelect").value));
 $("strictness").addEventListener("input",()=>setStrictness($("strictness").value));
@@ -1064,8 +1198,12 @@ $("finishSetButton").addEventListener("click",()=>finishSet("Manually finished")
 $("finishSessionButton").addEventListener("click",()=>{if(!session)return;finishSession();$("sessionReport").scrollIntoView?.({block:"start",behavior:"auto"});});
 $("exportButton").addEventListener("click",exportCSV);
 $("clearHistoryButton").addEventListener("click",()=>{if(confirm("Delete all training history saved in this browser?")){localStorage.removeItem(STORAGE_KEY);renderHistory();}});
-window.addEventListener("pagehide",()=>{if(stream)stopCamera();});
-document.addEventListener("visibilitychange",()=>{if(document.hidden&&session&&!paused)togglePause();});
+window.addEventListener("pagehide",()=>{stopSensei();if(stream||starting)stopCamera();});
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden){stopSensei();if(starting)stopCamera();if(session&&!paused)togglePause();}
+  else if(stream)startSensei();
+});
+window.addEventListener("load",()=>{if(autoCameraEnabled&&!document.hidden&&visiblePage==="workout")startCamera(true);});
 if("serviceWorker" in navigator) window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(console.warn));
 renderHistory();updateStats();
 let availableVersion=null, updateChecking=false;

@@ -1,5 +1,5 @@
-const CACHE="dojo-tracker-shell-v7-1";
-const FILES=["./","./index.html","./styles.css?v=0.7.1","./app.js?v=0.7.1","./manifest.webmanifest","./icon.svg"];
+const CACHE="dojo-tracker-shell-v7-2";
+const FILES=["./","./index.html","./styles.css?v=0.7.2","./app.js?v=0.7.2","./manifest.webmanifest","./icon.svg"];
 self.addEventListener("install",e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting())));
 self.addEventListener("activate",e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith("dojo-tracker-shell-")&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener("fetch",e=>{
