@@ -1,4 +1,4 @@
-# Dojo Tracker — v0.6.2
+# Dojo Tracker — v0.7
 
 This is an early, private-use Progressive Web App (PWA) prototype. It currently attempts camera-assisted push-up, squat and crunch repetition counting using MediaPipe Pose Landmarker.
 
@@ -108,3 +108,10 @@ Allow up to 2 degrees of projected hip-angle shortfall only if shoulder lift exc
 - At levels 1–8 accept up to 4 degrees of projected angle shortfall only if shoulder lift exceeds the minimum by at least 0.04 torso lengths; at levels 9–10 retain the 2-degree angle margin. Both descent and return checks remain necessary.
 - Treat a measured return close to both resting references as a valid return, rather than failing an otherwise deep attempt on a narrowly missed recovery percentage.
 - All other exercise algorithms, settings, set completion and speech behavior remain unchanged.
+
+## v0.7 — Auto combined mode
+- Select Auto — combined before starting. Position the phone in portrait, low, side-on; use full frame. For the initial Auto classifier, keep at least one knee or ankle visible during push-ups, one hip/knee/ankle for squats, and one shoulder/hip/knee for crunches. Manual modes remain available if framing or recognition is difficult.
+- Hold each starting posture until the spoken ready cue. Auto requires a stable candidate for 500 ms, then lets the existing detector acquire its own ready position. A confirmed change closes the former nonempty set and selects the corresponding detector. Uncertain repositioning is not a repetition. Brief missing pose samples can be skipped; prolonged gaps reset movement and require reacquisition. Standing during rest may select squats without recording a set.
+- No pre-programmed sequence or mandatory targets: arbitrary exercise order, increments, repeated sets and omitted exercises are supported. Existing 12-second set inactivity remains; hold the same exercise to continue a set, or use Finish set manually.
+- Per-exercise strictness is retained from manual mode, adjustable in Auto before starting. The live breakdown shows cumulative reps and failures per exercise; the selected set has its own count. Combined history stores set exercise, reps, failures, strictness and per-exercise totals; CSV uses the original columns, with the exercise on each set.
+- Synthetic mixed-exercise tests passed. Real-world recognition, framing and switching are provisional, and the user must wait for the cue. No paid services; no camera/microphone data upload or new permissions.

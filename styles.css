@@ -69,3 +69,7 @@ footer{padding:2px 12px 12px}
 #framingStatus{color:var(--accent);font-weight:650}
 #framingStatus.warn{color:#ffd166}
 .video-wrap.rear video,.video-wrap.rear canvas{transform:none}
+
+.auto-breakdown{display:flex;gap:6px;justify-content:space-between;flex-wrap:wrap;margin:4px 0 8px;color:var(--accent);font-size:12px;font-weight:650}
+.auto-breakdown[hidden],#autoSettings[hidden],#singleSettings[hidden]{display:none}
+#autoSettings input[type=range]{width:100%;accent-color:var(--accent);height:36px;margin:0}

@@ -7,13 +7,13 @@
   <meta name="description" content="Private training tracker with camera-assisted repetition counting.">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=0.6.2">
+  <link rel="stylesheet" href="styles.css?v=0.7">
   <title>Dojo Tracker</title>
 </head>
 <body>
   <header class="topbar">
     <div>
-      <p class="eyebrow">PROTOTYPE 0.6.2</p>
+      <p class="eyebrow">PROTOTYPE 0.7</p>
       <h1>Dojo Tracker</h1>
     </div>
     <span class="privacy">Saved on this device</span>
@@ -23,7 +23,7 @@
     <section id="updateBanner" class="panel update-banner" hidden><span id="updateStatus" role="status"></span><button id="applyUpdate" class="button primary" hidden>Update now</button></section>
     <section class="panel setup">
       <div class="section-heading">
-        <div class="exercise-picker"><label class="eyebrow" for="exerciseSelect">EXERCISE</label><select id="exerciseSelect" aria-label="Exercise"><option value="pushups">Push-ups</option><option value="squats">Squats</option><option value="crunches">Crunches</option></select></div>
+        <div class="exercise-picker"><label class="eyebrow" for="exerciseSelect">EXERCISE</label><select id="exerciseSelect" aria-label="Exercise"><option value="auto">Auto — combined</option><option value="pushups">Push-ups</option><option value="squats">Squats</option><option value="crunches">Crunches</option></select></div>
         <span id="cameraStatus" class="status">Camera off</span>
       </div>
       <div class="video-wrap">
@@ -51,6 +51,7 @@
 
     <section class="panel live-panel">
       <div class="section-heading"><div><p class="eyebrow">LIVE TRACKING</p><h2 id="activityState">Ready when you are</h2></div></div>
+      <div id="autoBreakdown" class="auto-breakdown" hidden><span id="autoPushups">Push-ups 0</span><span id="autoSquats">Squats 0</span><span id="autoCrunches">Crunches 0</span></div>
       <div class="live-row">
         <div><span class="stat-label" id="angleLabel">Elbow angle</span><strong id="angleValue">—</strong></div>
         <div><span class="stat-label">Rest / inactivity</span><strong id="restValue">—</strong></div>
@@ -64,11 +65,17 @@
 
     </section>
 
-    <details class="panel extras"><summary><span id="settingsName">Push-up settings</span> · <span id="strictnessSummary">5/10</span></summary>
+    <details class="panel extras" id="singleSettings"><summary><span id="settingsName">Push-up settings</span> · <span id="strictnessSummary">5/10</span></summary>
       <label class="field-label" for="strictness"><span id="strictnessName">Push-up strictness</span>: <strong id="strictnessValue">5</strong>/10</label>
       <input id="strictness" type="range" min="1" max="10" step="1" value="5">
       <div class="range-labels"><span>Loose</span><span>Strict</span></div>
       <p class="hint" id="strictnessHint">5 is balanced. Higher levels require more depth and extension. Adjust between sessions.</p>
+    </details>
+    <details class="panel extras" id="autoSettings" hidden><summary>Exercise strictness</summary>
+      <p class="hint">Each exercise keeps its own setting (1–10). Adjust before starting.</p>
+      <label class="field-label" for="autoPushLevel">Push-ups: <strong id="autoPushValue">5</strong>/10</label><input id="autoPushLevel" type="range" min="1" max="10" step="1" value="5">
+      <label class="field-label" for="autoSquatLevel">Squats: <strong id="autoSquatValue">5</strong>/10</label><input id="autoSquatLevel" type="range" min="1" max="10" step="1" value="5">
+      <label class="field-label" for="autoCrunchLevel">Crunches: <strong id="autoCrunchValue">5</strong>/10</label><input id="autoCrunchLevel" type="range" min="1" max="10" step="1" value="5">
     </details>
     <details class="panel extras"><summary>Camera settings <span id="cameraSummary"></span></summary>
       <label class="field-label" for="cameraFormat">Camera framing</label>
@@ -111,8 +118,8 @@
     </details>
   </main>
 
-  <footer>Dojo Tracker · v0.6.2 · Your training data stays in this browser<br><button class="text-button" id="checkUpdates">Check for updates</button></footer>
+  <footer>Dojo Tracker · v0.7 · Your training data stays in this browser<br><button class="text-button" id="checkUpdates">Check for updates</button></footer>
 
-  <script type="module" src="app.js?v=0.6.2"></script>
+  <script type="module" src="app.js?v=0.7"></script>
 </body>
 </html>
