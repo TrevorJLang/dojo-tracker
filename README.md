@@ -1,4 +1,4 @@
-# Dojo Tracker — v0.3.1
+# Dojo Tracker — v0.4
 
 This is an early, private-use Progressive Web App (PWA) prototype. It currently attempts camera-assisted push-up repetition counting using MediaPipe Pose Landmarker.
 
@@ -27,7 +27,7 @@ For testing on an iPhone, the app must be served over HTTPS. A free static hosti
 - Finish session: saves a session if at least one repetition was counted.
 - Export CSV: exports set-level records.
 - Audio settings: test audio and enter a single positive whole number for spoken repetition intervals (1 by default). Counts restart per set and have no 100-rep limit. The interval is retained on this device. The app announces body detection, readiness, loss of tracking, and set and session totals.
-- Test report and tracking overlay: optionally show joints and collect numeric diagnostics. Finish the session even when zero reps were counted, then expand this section and tap Export test report. The latest completed report is saved locally when possible. The report contains timestamps relative to session start, camera size, joint visibility, angle measurements, state transitions and count/rejection reasons. It contains no images or video and is not uploaded automatically. Recording is capped at 6,000 samples; turn off diagnostics after testing.
+- Test report and tracking overlay: optionally show joints and collect numeric diagnostics. Finish the session even when zero reps were counted, then expand this section and tap Export test report. The latest completed report is saved locally when possible. The report contains timestamps relative to session start, camera size, joint visibility, angle measurements, state transitions, count/rejection reasons, and audio request/start/end/drop events when reported by the browser. It contains no images or video and is not uploaded automatically. Recording is capped at 6,000 samples; turn off diagnostics after testing.
 - Training history: expand to view previous sessions and export. The original storage key and CSV format are unchanged.
 
 ## Next development steps
@@ -39,10 +39,15 @@ For testing on an iPhone, the app must be served over HTTPS. A free static hosti
 6. Improve backup/export and offline model availability.
 
 ## Updating an existing GitHub Pages installation
-Extract the ZIP and upload the seven files inside the dojo_tracker folder into the existing repository root, replacing the old files. Commit changes and wait for Pages to deploy. Open the existing web address; close and reopen the Home Screen app if necessary. Confirm the header says PROTOTYPE 0.3.1. Do not clear Safari data or remove the app simply to force a refresh; this can erase local history. Export a CSV before updating if you have records to protect. No new paid services are required.
+Extract the ZIP and upload the seven files inside the dojo_tracker folder into the existing repository root, replacing the old files. Commit changes and wait for Pages to deploy. Open the existing web address; close and reopen the Home Screen app if necessary. Confirm the header says PROTOTYPE 0.4. Do not clear Safari data or remove the app simply to force a refresh; this can erase local history. Export a CSV before updating if you have records to protect. No new paid services are required.
 
 ## Scope
 Only push-up counting is implemented. Squats, crunches, automatic activity transitions, circuits and kata recognition remain future work. The push-up detector needs real iPhone testing, especially floor-level portrait framing, body visibility, repetition accuracy and speech.
 
 ## v0.3 validation
 Synthetic landmark tests exercised countdown, position readiness, relaxed ankle visibility, reduced projected elbow angles, standing rejection, tracking loss, automatic rest, pause/resume, preserved history and zero-count reports. Actual iPhone camera recognition and speech timing remain unverified.
+
+## v0.4 changes
+Adaptive return thresholds measure the relative rise within each movement cycle. A substantial upward turning point can complete a cycle when the previous projected extension is not reached. Brief side occlusion is tolerated before switching sides; longer gaps still reset the cycle to avoid inferring invisible reps. A bounded speech queue keeps just the latest pending rep count instead of accumulating stale announcements, so very quick reps may not each be spoken. The app checks a small version file when launched or brought to the foreground, and offers an update button when a new version is found. Check for updates is also available at the bottom of the page. Updates are blocked while the camera or session is active. No storage clearing is required.
+
+Validated using synthetic movement tests, a mocked delayed speech engine, and numerical samples from a real test report (no independent rep count available). The last selected section replayed five detected cycles vs two recorded originally. Sample replay is not full-rate pose detection and is not proof of accuracy; real iPhone tests remain necessary.

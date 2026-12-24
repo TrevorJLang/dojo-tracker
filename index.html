@@ -7,19 +7,20 @@
   <meta name="description" content="Private training tracker with camera-assisted repetition counting.">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=0.3.1">
+  <link rel="stylesheet" href="styles.css?v=0.4">
   <title>Dojo Tracker</title>
 </head>
 <body>
   <header class="topbar">
     <div>
-      <p class="eyebrow">PROTOTYPE 0.3.1</p>
+      <p class="eyebrow">PROTOTYPE 0.4</p>
       <h1>Dojo Tracker</h1>
     </div>
     <span class="privacy">Saved on this device</span>
   </header>
 
   <main>
+    <section id="updateBanner" class="panel update-banner" hidden><span id="updateStatus" role="status"></span><button id="applyUpdate" class="button primary" hidden>Update now</button></section>
     <section class="panel setup">
       <div class="section-heading">
         <div><p class="eyebrow">SESSION</p><h2>Push-ups</h2></div>
@@ -67,7 +68,7 @@
       <label class="field-label" for="audioInterval">Announce every (reps)</label>
       <input id="audioInterval" type="number" inputmode="numeric" min="1" step="1" class="text-input" value="1">
       <button id="testAudio" class="button secondary audio-test">Test audio</button>
-      <p class="hint">Enter 1 for every rep, 5 for every fifth rep, 10 for every tenth rep, or any positive whole number. The count restarts with each set. Other spoken feedback stays on.</p>
+      <p class="hint">Enter 1 for every rep, 5 for every fifth rep, 10 for every tenth rep, or any positive whole number. The count restarts with each set. Other spoken feedback stays on. If repetitions are very fast, the app may skip a stale spoken count instead of falling behind.</p>
     </details>
 
     <details class="panel extras" id="diagnosticPanel"><summary>Test report and tracking overlay</summary>
@@ -85,8 +86,8 @@
     </details>
   </main>
 
-  <footer>Dojo Tracker · v0.3.1 · Your training data stays in this browser</footer>
+  <footer>Dojo Tracker · v0.4 · Your training data stays in this browser<br><button class="text-button" id="checkUpdates">Check for updates</button></footer>
 
-  <script type="module" src="app.js?v=0.3.1"></script>
+  <script type="module" src="app.js?v=0.4"></script>
 </body>
 </html>
