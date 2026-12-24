@@ -1,6 +1,6 @@
-# Dojo Tracker — v0.4.1
+# Dojo Tracker — v0.5
 
-This is an early, private-use Progressive Web App (PWA) prototype. It currently attempts camera-assisted push-up repetition counting using MediaPipe Pose Landmarker.
+This is an early, private-use Progressive Web App (PWA) prototype. It currently attempts camera-assisted push-up and squat repetition counting using MediaPipe Pose Landmarker.
 
 ## Important limitations
 - This is a proof of concept, not a validated fitness product. The rep thresholds are deliberately simple and may miscount depending on camera angle, range of motion, clothing, lighting and body visibility.
@@ -34,15 +34,15 @@ For testing on an iPhone, the app must be served over HTTPS. A free static hosti
 1. Test camera framing and push-up counting on the iPhone.
 2. Tune the thresholds and set inactivity rule using real sessions.
 3. Add manual rep correction and session editing.
-4. Add squats, crunches, flexible circuits and progression.
+4. Add crunches, flexible circuits and progression.
 5. Add kata recognition as a separate, more challenging computer-vision project.
 6. Improve backup/export and offline model availability.
 
 ## Updating an existing GitHub Pages installation
-Extract the ZIP and upload the eight files inside the dojo_tracker folder into the existing repository root, replacing the old files. Commit changes and wait for Pages to deploy. Open the existing web address; close and reopen the Home Screen app if necessary. Confirm the header says PROTOTYPE 0.4.1. Do not clear Safari data or remove the app simply to force a refresh; this can erase local history. Export a CSV before updating if you have records to protect. No new paid services are required.
+Extract the ZIP and upload the eight files inside the dojo_tracker folder into the existing repository root, replacing the old files. Commit changes and wait for Pages to deploy. Open the existing web address; close and reopen the Home Screen app if necessary. Confirm the header says PROTOTYPE 0.5. Do not clear Safari data or remove the app simply to force a refresh; this can erase local history. Export a CSV before updating if you have records to protect. No new paid services are required.
 
 ## Scope
-Only push-up counting is implemented. Squats, crunches, automatic activity transitions, circuits and kata recognition remain future work. The push-up detector needs real iPhone testing, especially floor-level portrait framing, body visibility, repetition accuracy and speech.
+Push-up and squat counting are implemented as selectable single-exercise sessions. Crunches, automatic activity transitions, circuits and kata recognition remain future work. The push-up detector needs real iPhone testing, especially floor-level portrait framing, body visibility, repetition accuracy and speech.
 
 ## v0.3 validation
 Synthetic landmark tests exercised countdown, position readiness, relaxed ankle visibility, reduced projected elbow angles, standing rejection, tracking loss, automatic rest, pause/resume, preserved history and zero-count reports. Actual iPhone camera recognition and speech timing remain unverified.
@@ -59,3 +59,12 @@ Validated using synthetic movement tests, a mocked delayed speech engine, and nu
 - Audio settings: optional spoken “Fail” independent of the milestone interval. Failure/rep cues share a latest-attempt queue to avoid audio backlog. Summaries take priority.
 - Failed attempts appear in session totals, set summaries, history, CSV and diagnostic reports. Failure-only sets and sessions are retained. Older sessions are not changed.
 - Synthetic tests: 10 full, 5 shallow, 10 full (20 accepted and 5 failed), strictness 1/5/10, tracking interruption, pause/rest, history, and optional fail audio. Previous sampled diagnostic replay is not ground truth and does not validate the new strictness thresholds. Test on the actual iPhone and adjust to the desired range.
+
+
+## v0.5 — squats
+- Choose Push-ups or Squats before starting a session. The chosen exercise stays locked until the session ends. Automatic exercise switching is future work.
+- Squat detection uses a visible side-on standing reference, projected knee bend and hip-to-ankle height change. A return toward the starting height and knee angle completes the cycle. No need to force knee lockout. Start standing and wait for the readiness cue; keep hips, knees and feet visible.
+- Squat strictness 1–10 is saved separately from push-up strictness. Default 5, but select a level that recognises your comfortable movement. This is an estimated range-of-motion filter, not a form or safety assessment; do not force depth. Shallow identifiable attempts are rejected; very small motions, tracking loss and ambiguous movement may be ignored. 
+- The 12-second inactivity timer, pause, failure feedback, milestone speech and push-up cycle algorithm are unchanged.
+- History, report and CSV identify exercises; historical sessions without an exercise field are shown as push-ups. The new Exercise column is appended to the CSV.
+- Tested with synthetic landmark sequences (20 valid and 5 shallow squats, low/high strictness, pause, stepping, occlusion, countdown, inactivity, and separate settings), plus the full v0.4.1 push-up regression suite. Real iPhone squat accuracy has not yet been tested.

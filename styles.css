@@ -58,3 +58,8 @@ footer{padding:2px 12px 12px}
 .range-labels{display:flex;justify-content:space-between;color:var(--muted);font-size:12px}
 #strictnessSummary{color:var(--accent)}
 #failedTotal{color:#f4abb0}
+
+.exercise-picker{display:grid;gap:2px;min-width:0}
+.exercise-picker .eyebrow{margin:0}
+#exerciseSelect{background:var(--panel2);border:1px solid var(--line);border-radius:9px;color:var(--text);font:700 16px system-ui;min-height:36px;padding:4px 24px 4px 9px;max-width:100%}
+#exerciseSelect:disabled{opacity:.85}

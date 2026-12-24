@@ -4,11 +4,15 @@ const $ = (id) => document.getElementById(id);
 const video = $("camera"), canvas = $("overlay"), ctx = canvas.getContext("2d");
 const STORAGE_KEY = "dojoTrackerSessionsV1";
 const DIAG_KEY = "dojoTrackerDiagnosticV3";
-const VERSION = "0.4.1";
+const VERSION = "0.5";
 const AUDIO_INTERVAL_KEY = "dojoTrackerAudioInterval";
 let audioInterval = 1;
 const STRICTNESS_KEY="dojoTrackerPushupStrictness", FAIL_AUDIO_KEY="dojoTrackerAnnounceFailures";
 let strictness=5, failedTotal=0;
+const SQUAT_STRICTNESS_KEY="dojoTrackerSquatStrictness", EXERCISE_KEY="dojoTrackerExercise";
+let exercise="pushups", squatHeightSmooth=null, squatPeak=null;
+const exerciseName=(value=exercise)=>value==="squats"?"Squats":"Push-ups";
+const exercisePosition=()=>exercise==="squats"?"standing position":"push-up position";
 let report=null, lastReport=null, lastSampleAt=0, countdownUntil=0, countdownSpoken=0;
 let positionReady=false, readySince=0, lostSince=0, lossAnnounced=false;
 let sideLock=null, top=null, bottom=null, downAt=0, lastValidAt=0;
@@ -26,7 +30,7 @@ function poseStatus(text, detected=false) {
   el.classList.toggle("detected",detected);
 }
 function setStatus(text, pose="") { $("cameraStatus").textContent=text; if(pose) poseStatus(pose); }
-function resetMovement(){phase="waiting";angleSmooth=null;top=null;bottom=null;downAt=0;sideLock=null;returnPeak=null;missingSideAt=0;}
+function resetMovement(){phase="waiting";angleSmooth=null;top=null;bottom=null;downAt=0;sideLock=null;returnPeak=null;missingSideAt=0;squatHeightSmooth=null;squatPeak=null;}
 function resetReadiness(){resetMovement();positionReady=false;readySince=0;lostSince=0;lossAnnounced=false;lastValidAt=0;}
 function diagnosticEvent(type,detail={},target=report){
   if(target&&$("recordDiagnostics").checked&&target.events.length<6000){
@@ -43,7 +47,7 @@ function diagnosticSample(now,status,metrics={}){
 function countdownTick(now=Date.now()){
   if(!session||paused||!countdownUntil)return;
   const remaining=Math.ceil((countdownUntil-now)/1000);
-  if(remaining<=0){countdownUntil=0;resetReadiness();$("activityState").textContent="Waiting for push-up position";speak("Get into push-up position");diagnosticEvent("countdown_finished");}
+  if(remaining<=0){countdownUntil=0;resetReadiness();$("activityState").textContent="Waiting for "+exercisePosition();speak("Get into "+exercisePosition());diagnosticEvent("countdown_finished");}
   else if(remaining!==countdownSpoken){countdownSpoken=remaining;$("activityState").textContent="Starting in "+remaining+" seconds";if(remaining<=3)speak(String(remaining),"countdown");}
 }
 function trackingLoss(now,reason,metrics={}){
@@ -134,7 +138,7 @@ function updateStats(){
 }
 function beginSet(){
   if(!session || activeSet) return;
-  activeSet={start:new Date().toISOString(),reps:0,failed:0,strictness};
+  activeSet={start:new Date().toISOString(),reps:0,failed:0,strictness,exercise};
   reps=0; lastSpoken=0;
   $("activityState").textContent="Set in progress";
   updateStats();
@@ -195,6 +199,7 @@ function measureSide(p,w,ids){
 const sideIds=[[11,13,15,23,25,27],[12,14,16,24,26,28]];
 function rounded(x){return x===null||x===undefined?null:Math.round(x*1000)/1000;}
 function onPose(result, now=Date.now()){
+  if(exercise==="squats")return onSquatPose(result,now);
   ctx.clearRect(0,0,canvas.width,canvas.height);
   const inSession=session&&!paused&&!countdownUntil;
   if(!result.landmarks?.length){poseStatus("Body not detected");$("angleValue").textContent="—";if(inSession)trackingLoss(now,"no_body");return;}
@@ -235,6 +240,108 @@ function onPose(result, now=Date.now()){
   const current={a:angleSmooth,w:m.angle3,h:m.height};
   const status=trackCycle(current,now);
   diagnosticSample(now,status,{...metrics,side:sideLock,angle:rounded(current.a),height:rounded(current.h),top:top?{a:rounded(top.a),w:rounded(top.w),h:rounded(top.h)}:null});
+}
+// Squats use independent leg landmarks and a standing reference. The
+// camera sees projected movement; this is not a biomechanical form assessment.
+const squatSides=[[11,23,25,27],[12,24,26,28]];
+function measureSquatSide(p,ids){
+  const [shoulder,hip,knee,ankle]=ids;
+  if(!ids.every(i=>visible(p[i],.38)))return null;
+  const sp=point(p[shoulder]),hp=point(p[hip]),kp=point(p[knee]),ap=point(p[ankle]);
+  const thigh=Math.hypot(hp.x-kp.x,hp.y-kp.y),shin=Math.hypot(kp.x-ap.x,kp.y-ap.y),length=thigh+shin;
+  const torso=Math.hypot(sp.x-hp.x,sp.y-hp.y);
+  if(length<video.videoWidth*.10||Math.min(thigh,shin)<length*.25||torso<video.videoWidth*.035)return null;
+  const kneeAngle=angle(hp,kp,ap),height=(ap.y-hp.y)/length;
+  const upright=(hp.y-sp.y)/torso>.20&&height>.20;
+  return {ids,score:ids.reduce((n,i)=>n+p[i].visibility,0)/ids.length,a:kneeAngle,h:height,len:length,ax:ap.x,ay:ap.y,upright,standing:upright&&kneeAngle>=145&&height>=.77};
+}
+function onSquatPose(result,now){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  const inSession=session&&!paused&&!countdownUntil;
+  if(!result.landmarks?.length){poseStatus("Body not detected");$("angleValue").textContent="—";if(inSession)trackingLoss(now,"no_body");return;}
+  const p=result.landmarks[0],sides=squatSides.map(ids=>measureSquatSide(p,ids));
+  if(!bodyAnnounced&&p.some((pt,i)=>[11,12,23,24].includes(i)&&visible(pt,.5))){bodyAnnounced=true;speak("Body detected");}
+  const usable=sides.filter(m=>m?.upright);
+  const metrics={exercise:"squats",visibility:squatSides.map(ids=>ids.map(i=>rounded(p[i]?.visibility))),legs:sides.map(m=>m?{a:rounded(m.a),h:rounded(m.h),standing:m.standing}:null)};
+  if(!usable.length){drawPose(p);poseStatus("Stand side-on with hips, knees and feet visible");$("angleValue").textContent="—";if(inSession)trackingLoss(now,"squat_position_unavailable",metrics);return;}
+  let m=usable.find(x=>x.ids[0]===sideLock);
+  if(m)missingSideAt=0;
+  if(!m){
+    m=usable.sort((a,b)=>b.score-a.score)[0];
+    if(sideLock!==null){
+      if(!missingSideAt)missingSideAt=now;
+      if(now-missingSideAt<350){drawPose(p,m.ids);if(inSession)trackingLoss(now,"brief_side_occlusion",metrics);return;}
+      resetReadiness();diagnosticEvent("side_changed");
+    }
+    sideLock=m.ids[0];
+  }
+  if(lastValidAt&&now-lastValidAt>GAP_MS)resetReadiness();
+  sideLock=m.ids[0];lastValidAt=now;lostSince=0;
+  drawPose(p,m.ids);
+  angleSmooth=angleSmooth===null?m.a:angleSmooth*.30+m.a*.70;
+  squatHeightSmooth=squatHeightSmooth===null?m.h:squatHeightSmooth*.30+m.h*.70;
+  $("angleValue").textContent=Math.round(angleSmooth)+"°";
+  poseStatus(m.standing?"Standing position detected":"Squat position detected",true);
+  if(!inSession)return;
+  if(!positionReady){
+    if(!m.standing){readySince=0;diagnosticSample(now,"waiting_for_standing",metrics);return;}
+    if(!readySince)readySince=now;
+    if(now-readySince<300){diagnosticSample(now,"stabilising",metrics);return;}
+    positionReady=true;lossAnnounced=false;speak("Standing position detected. Ready to train");diagnosticEvent("position_ready");
+  }
+  const current={a:angleSmooth,h:squatHeightSmooth,ax:m.ax,ay:m.ay,len:m.len,standing:m.standing};
+  const status=trackSquat(current,now);
+  diagnosticSample(now,status,{...metrics,side:sideLock,angle:rounded(current.a),height:rounded(current.h),top:top?{a:rounded(top.a),h:rounded(top.h)}:null,strictness});
+}
+function trackSquat(c,now){
+  if(phase==="waiting"){
+    if(c.standing){phase="up";top={...c};return "standing_reference";}
+    return "waiting_for_standing";
+  }
+  if(!top){resetMovement();return "waiting_for_standing";}
+  // A step, camera shift or large change in projected scale invalidates
+  // the reference instead of inventing a rep from changing landmarks.
+  if(Math.hypot(c.ax-top.ax,c.ay-top.ay)>top.len*.13||Math.abs(c.len-top.len)>top.len*.25){
+    resetMovement();return "foot_or_scale_changed";
+  }
+  const flex=top.a-c.a,drop=top.h-c.h;
+  if(phase==="up"){
+    if(flex>=12&&drop>=.025||flex>=20&&drop>=.014){
+      phase="down";downAt=now;bottom={...c};squatPeak=null;
+      diagnosticEvent("down",{exercise,flex:rounded(flex),drop:rounded(drop)});return "squat_descent";
+    }
+    if(c.standing){top.a=Math.max(c.a,top.a-.12);top.h=Math.max(c.h,top.h-.001);}
+    return "waiting_for_descent";
+  }
+  if(phase!=="down"||!bottom)return "waiting_for_standing";
+  const newLow=c.a<bottom.a-3||c.h<bottom.h-.018;
+  const rise=c.a-bottom.a,lift=c.h-bottom.h;
+  if(rise>=9&&lift>=.018){
+    if(!squatPeak||c.a>squatPeak.a+2||c.h>squatPeak.h+.01)squatPeak={...c,ms:now};
+  }
+  const range=top.a-bottom.a,depth=top.h-bottom.h;
+  const angleNeeded=20+(strictness-1)*7,depthNeeded=.035+(strictness-1)*.018;
+  const deep=range>=angleNeeded&&depth>=depthNeeded;
+  // Completion relative to the user's own standing angle, not a forced
+  // absolute lockout. Require both knee and hip recovery.
+  const tolerance=12-(strictness-1)*.7;
+  const returned=c.a>=top.a-tolerance&&c.h>=top.h-(.042-(strictness-1)*.002)&&rise>=10&&lift>=.018&&rise>=range*.72&&lift>=depth*.70;
+  const reversed=squatPeak&&squatPeak.a-bottom.a>=15&&squatPeak.h-bottom.h>=.035&&now-squatPeak.ms>=90&&squatPeak.a-c.a>=12&&squatPeak.h-c.h>=.025;
+  if(now-downAt>=220&&(!lastCountAt||now-lastCountAt>=350)&&(returned||reversed)){
+    const pass=deep&&returned;
+    const detail={exercise,strictness,range:rounded(range),depth:rounded(depth),rise:rounded(rise),lift:rounded(lift),angleNeeded:rounded(angleNeeded),depthNeeded:rounded(depthNeeded),method:returned?"standing_return":"reversal"};
+    if(pass){diagnosticEvent("cycle_completed",detail);addRep();}
+    else addFailure(deep?"insufficient return":"insufficient depth",detail);
+    const previous=reversed&&!returned?squatPeak:c;
+    phase="up";top={...previous};bottom=null;squatPeak=null;
+    if(reversed&&!returned&&top.a-c.a>=12&&top.h-c.h>=.025){
+      phase="down";downAt=now;bottom={...c};
+      diagnosticEvent("down",{exercise,reason:"after_turning_point"});
+    }
+    return pass?"rep_counted":"failed_rep";
+  }
+  if(newLow){bottom.a=Math.min(bottom.a,c.a);bottom.h=Math.min(bottom.h,c.h);squatPeak=null;}
+  return "waiting_for_squat_return";
 }
 // Real report showed successive upward peaks below the original top baseline.
  // Recover a substantial fraction of each local excursion rather than requiring
@@ -390,15 +497,15 @@ function togglePause(){
   if(!session)return;
   paused=!paused;clearPendingCounts("pause_changed");resetReadiness();lastRepAt=Date.now();countdownUntil=0;diagnosticEvent(paused?"paused":"resumed");
   $("pauseButton").textContent=paused?"Resume":"Pause";
-  $("activityState").textContent=paused?"Paused":"Session active — begin push-ups";
+  $("activityState").textContent=paused?"Paused":"Session active — begin "+exerciseName().toLowerCase();
   $("restValue").textContent=paused?"Paused":"Waiting";
   speak(paused?"Session paused":"Session resumed");
 }
 function startSession(){
   if(!stream || session || starting || !landmarker) return;
-  session={start:new Date().toISOString(),sets:[],strictness}; total=0;failedTotal=0; $("strictness").disabled=true;sets=0;reps=0;activeSet=null;paused=false;resetReadiness();lastCountAt=0;lastRepAt=Date.now();
+  session={start:new Date().toISOString(),sets:[],strictness,exercise}; total=0;failedTotal=0; $("strictness").disabled=true;$("exerciseSelect").disabled=true;sets=0;reps=0;activeSet=null;paused=false;resetReadiness();lastCountAt=0;lastRepAt=Date.now();
   countdownUntil=Date.now()+5000;countdownSpoken=5;lastSampleAt=0;
-  report=$("recordDiagnostics").checked?{version:VERSION,strictness,announceFailures:$("announceFailures").checked,startedAt:Date.now(),camera:{width:video.videoWidth,height:video.videoHeight},samples:[],events:[],truncated:false}:null;
+  report=$("recordDiagnostics").checked?{version:VERSION,exercise,strictness,announceFailures:$("announceFailures").checked,startedAt:Date.now(),camera:{width:video.videoWidth,height:video.videoHeight},samples:[],events:[],truncated:false}:null;
   diagnosticEvent("session_started");
   $("pauseButton").disabled=false;$("pauseButton").textContent="Pause";$("cameraButton").disabled=true;
   $("sessionButton").disabled=true;$("finishSessionButton").disabled=false;$("finishSetButton").disabled=false;
@@ -419,17 +526,17 @@ function finishSession(){
   if(report){diagnosticEvent("session_finished",{total,sets,failedTotal});report.failedTotal=failedTotal;report.finishedAt=Date.now();report.total=total;report.sets=sets;lastReport=report;report=null;
     try{localStorage.setItem(DIAG_KEY,JSON.stringify(lastReport));}catch(e){console.warn("Could not retain test report",e);}
     updateReportStatus();}
-  session=null; $("strictness").disabled=false; paused=false; $("pauseButton").disabled=true;$("pauseButton").textContent="Pause";$("cameraButton").disabled=false; $("sessionButton").disabled=!stream;$("finishSessionButton").disabled=true;$("finishSetButton").disabled=true;
+  session=null; $("strictness").disabled=false;$("exerciseSelect").disabled=false; paused=false; $("pauseButton").disabled=true;$("pauseButton").textContent="Pause";$("cameraButton").disabled=false; $("sessionButton").disabled=!stream;$("finishSessionButton").disabled=true;$("finishSetButton").disabled=true;
   $("activityState").textContent="Session finished";
   renderHistory();
 }
 function updateReportStatus(){
   $("exportDiagnostics").disabled=!lastReport;
-  $("diagnosticStatus").textContent=lastReport?"Latest test: "+lastReport.total+" counted, "+(lastReport.failedTotal??0)+" failed, "+lastReport.samples.length+" samples. Ready to export.":"Start a session to record a test report.";
+  $("diagnosticStatus").textContent=lastReport?"Latest "+exerciseName(lastReport.exercise??"pushups").toLowerCase()+" test: "+lastReport.total+" counted, "+(lastReport.failedTotal??0)+" failed, "+lastReport.samples.length+" samples. Ready to export.":"Start a session to record a test report.";
 }
 async function exportReport(){
   if(!lastReport)return;
-  const file=new File([JSON.stringify(lastReport,null,2)],"dojo-tracker-test-v041.json",{type:"application/json"});
+  const file=new File([JSON.stringify(lastReport,null,2)],"dojo-tracker-test-v05.json",{type:"application/json"});
   try{if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file],title:"Dojo Tracker test report"});return;}}catch(e){if(e.name==="AbortError")return;}
   const url=URL.createObjectURL(file),a=document.createElement("a");a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
 }
@@ -437,12 +544,12 @@ function renderHistory(){
   const all=JSON.parse(localStorage.getItem(STORAGE_KEY)||"[]"), host=$("history");
   if(!all.length){host.className="history-empty";host.textContent="Your completed sessions will appear here.";return;}
   host.className="";
-  host.innerHTML=all.slice(0,8).map(s=>`<div class="history-item"><div><strong>${new Date(s.start).toLocaleString()}</strong><span>${s.totalSets} sets${s.strictness?" · strictness "+s.strictness:""}</span></div><div><strong>${s.totalReps} reps</strong>${Number.isFinite(s.totalFailed)?"<span>"+s.totalFailed+" failed</span>":""}</div></div>`).join("");
+  host.innerHTML=all.slice(0,8).map(s=>`<div class="history-item"><div><strong>${new Date(s.start).toLocaleString()}</strong><span>${exerciseName(s.exercise??"pushups")} · ${s.totalSets} sets${s.strictness?" · strictness "+s.strictness:""}</span></div><div><strong>${s.totalReps} reps</strong>${Number.isFinite(s.totalFailed)?"<span>"+s.totalFailed+" failed</span>":""}</div></div>`).join("");
 }
 function exportCSV(){
   const all=JSON.parse(localStorage.getItem(STORAGE_KEY)||"[]");
-  const rows=[["Session start","Session end","Set","Reps","Set start","Set end","Failed reps","Strictness"]];
-  all.forEach(s=>s.sets.forEach((set,i)=>rows.push([s.start,s.end,i+1,set.reps,set.start,set.end,set.failed??"",set.strictness??""])));
+  const rows=[["Session start","Session end","Set","Reps","Set start","Set end","Failed reps","Strictness","Exercise"]];
+  all.forEach(s=>s.sets.forEach((set,i)=>rows.push([s.start,s.end,i+1,set.reps,set.start,set.end,set.failed??"",set.strictness??"",exerciseName(set.exercise??s.exercise??"pushups")])));
   const csv=rows.map(r=>r.map(v=>`"${String(v??"").replaceAll('"','""')}"`).join(",")).join("\r\n");
   const blob=new Blob([csv],{type:"text/csv"}),url=URL.createObjectURL(blob),a=document.createElement("a");
   a.href=url;a.download="dojo-tracker-training.csv";a.click();URL.revokeObjectURL(url);
@@ -452,10 +559,27 @@ function setStrictness(value){
   const n=Number(value);if(Number.isInteger(n)&&n>=1&&n<=10)strictness=n;
   $("strictness").value=String(strictness);$("strictnessValue").textContent=strictness;
   $("strictnessSummary").textContent=strictness+"/10";
-  $("strictnessHint").textContent=(strictness===2?"Similar to v0.4.":strictness<=4?"Forgiving depth and extension.":strictness<=6?"Balanced depth and extension.":"More demanding depth and extension.")+" Adjust between sessions.";
-  try{localStorage.setItem(STRICTNESS_KEY,String(strictness));}catch(e){}
+  $("strictnessHint").textContent=(exercise==="pushups"&&strictness===2?"Similar to v0.4.":strictness<=4?"Forgiving depth and extension.":strictness<=6?"Balanced depth and extension.":"More demanding depth and extension.")+" Adjust between sessions.";
+  try{localStorage.setItem(exercise==="squats"?SQUAT_STRICTNESS_KEY:STRICTNESS_KEY,String(strictness));}catch(e){}
 }
-try{$("announceFailures").checked=localStorage.getItem(FAIL_AUDIO_KEY)!=="false";setStrictness(localStorage.getItem(STRICTNESS_KEY)??5);}catch(e){setStrictness(5);}
+function selectExercise(value){
+  if(session){$("exerciseSelect").value=exercise;return;}
+  $("exerciseSelect").disabled=false;
+  const next=value==="squats"?"squats":"pushups";
+  if(next!==exercise){reps=total=sets=failedTotal=0;updateStats();$("restValue").textContent="—";}
+  exercise=next;
+  $("exerciseSelect").value=exercise;resetReadiness();
+  $("angleLabel").textContent=exercise==="squats"?"Knee angle":"Elbow angle";
+  $("angleValue").textContent="—";
+  $("settingsName").textContent=exercise==="squats"?"Squat settings":"Push-up settings";
+  $("strictnessName").textContent=exercise==="squats"?"Squat strictness":"Push-up strictness";
+  $("framingHint").textContent=exercise==="squats"?"Phone upright, side-on, with your whole standing body including feet in view. Wait for the spoken readiness cue.":"Phone upright, low to the floor, side-on. Fit your whole body in the preview. After starting the session, wait for the spoken readiness cue.";
+  $("activityState").textContent="Ready when you are";
+  strictness=5;
+  try{setStrictness(localStorage.getItem(exercise==="squats"?SQUAT_STRICTNESS_KEY:STRICTNESS_KEY)??5);localStorage.setItem(EXERCISE_KEY,exercise);}catch(e){setStrictness(5);}
+}
+try{$("announceFailures").checked=localStorage.getItem(FAIL_AUDIO_KEY)!=="false";selectExercise(localStorage.getItem(EXERCISE_KEY)??"pushups");}catch(e){selectExercise("pushups");}
+$("exerciseSelect").addEventListener("change",()=>selectExercise($("exerciseSelect").value));
 $("strictness").addEventListener("input",()=>setStrictness($("strictness").value));
 $("announceFailures").addEventListener("change",()=>{
   try{localStorage.setItem(FAIL_AUDIO_KEY,String($("announceFailures").checked));}catch(e){}
