@@ -113,3 +113,14 @@ main{grid-template-columns:minmax(0,1fr)}
 .sensei-bar .text-button{min-height:32px;padding:4px 8px;white-space:nowrap}
 .sensei-bar[data-listening="true"]{color:var(--accent)}
 .command-list{font-size:13px;line-height:1.7;margin:10px 0;padding-left:22px;color:var(--text)}
+
+.voice-diag{border:1px solid var(--line);border-radius:9px;padding:6px 8px;margin:5px 0;font-size:12px;color:var(--muted)}
+.voice-diag summary{cursor:pointer;min-height:26px;font-weight:650;color:var(--accent)}
+.voice-diag .hint{font-size:11px;margin-top:6px}
+.voice-diag-data{display:grid;gap:4px;margin-top:6px;font-size:12px;overflow-wrap:anywhere}
+.voice-diag-data strong{color:var(--text);font-weight:650}
+.voice-test{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
+.voice-test h3{font-size:15px;margin:0}
+.voice-test .button{width:100%}
+
+#senseiLiveDiagnostic,#senseiTestDiagnostic{white-space:pre-line;overflow-wrap:anywhere;font-size:12px;line-height:1.55;color:var(--text);margin-top:6px}

@@ -7,13 +7,13 @@
   <meta name="description" content="Private training tracker with camera-assisted repetition counting.">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=0.7.2">
+  <link rel="stylesheet" href="styles.css?v=0.7.3">
   <title>Dojo Tracker</title>
 </head>
 <body>
   <header class="topbar">
     <div>
-      <p class="eyebrow">PROTOTYPE 0.7.2</p>
+      <p class="eyebrow">PROTOTYPE 0.7.3</p>
       <h1>Dojo Tracker</h1>
     </div>
     <button id="settingsNav" class="nav-button" aria-controls="settingsPage">Settings &amp; utilities</button>
@@ -39,6 +39,10 @@
       <p id="framingStatus" class="hint framing" role="status" hidden></p>
       <p class="hint framing" id="framingHint">Phone upright, low to the floor, side-on. Fit your whole body in the preview. After starting the session, wait for the spoken readiness cue.</p>
       <div id="senseiBar" class="sensei-bar" hidden><span id="senseiStatus" role="status">Sensei ready when camera is on</span><button id="senseiListen" class="text-button" hidden>Listen</button></div>
+      <details id="senseiDiagnostics" class="voice-diag" hidden><summary>Voice diagnostics</summary>
+        <div id="senseiLiveDiagnostic" aria-live="polite"></div>
+        <p class="hint">Events are reported by the browser. No event does not necessarily mean the microphone is off. Words are temporary and never saved.</p>
+      </details>
       <div class="controls">
         <button id="cameraButton" class="button secondary">Start camera</button>
         <button id="sessionButton" class="button primary" disabled>Start session</button>
@@ -119,6 +123,13 @@
       <p class="hint">Only listens on Workout while the camera is on and this app is visible. Your browser may require microphone or speech-recognition permission and may use its speech service to process audio. Dojo Tracker does not save audio or transcripts.</p>
       <ul class="command-list"><li>Sensei, start session</li><li>Sensei, pause</li><li>Sensei, resume</li><li>Sensei, finish set</li><li>Sensei, finish session</li><li>Sensei, summary</li></ul>
       <p class="hint">If recognition stops or is unavailable on iPhone, use Listen or Retry on the workout screen or the manual controls.</p>
+      <div class="voice-test">
+        <h3>Voice-only test</h3>
+        <p class="hint">Test recognition with the camera stopped. Say “Sensei, start session”; this test won't start a workout or execute any command.</p>
+        <button id="senseiTestButton" class="button secondary audio-test" disabled>Test voice</button>
+        <div id="senseiTestStatus" class="hint" role="status">Enable Sensei voice commands first.</div>
+        <div id="senseiTestDiagnostic" aria-live="polite"></div>
+      </div>
     </details>
     <details class="panel extras" id="diagnosticPanel"><summary>Test report and tracking overlay</summary>
       <label class="toggle"><input id="showOverlay" type="checkbox" checked><span>Show tracked joints</span></label>
@@ -133,12 +144,12 @@
       <div id="history" class="history-empty">Your completed sessions will appear here.</div>
       <button id="clearHistoryButton" class="text-button subtle">Clear local history</button>
     </details>
-      <div class="panel extras update-settings"><button class="button secondary" id="checkUpdates">Check for updates</button><p class="hint">Dojo Tracker v0.7.2 · Training data stays on this device.</p></div>
+      <div class="panel extras update-settings"><button class="button secondary" id="checkUpdates">Check for updates</button><p class="hint">Dojo Tracker v0.7.3 · Training data stays on this device.</p></div>
     </section>
   </main>
 
-  <footer>Dojo Tracker · v0.7.2 · Saved on this device</footer>
+  <footer>Dojo Tracker · v0.7.3 · Saved on this device</footer>
 
-  <script type="module" src="app.js?v=0.7.2"></script>
+  <script type="module" src="app.js?v=0.7.3"></script>
 </body>
 </html>

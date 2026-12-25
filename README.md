@@ -1,4 +1,4 @@
-# Dojo Tracker — v0.7.2
+# Dojo Tracker — v0.7.3
 
 This is an early, private-use Progressive Web App (PWA) prototype. It currently attempts camera-assisted push-up, squat and crunch repetition counting using MediaPipe Pose Landmarker.
 
@@ -125,3 +125,8 @@ Allow up to 2 degrees of projected hip-angle shortfall only if shoulder lift exc
 - In Sensei voice commands, enable the experimental recognizer (off by default). It runs only while the Workout page is visible and the camera and model are ready; manual Listen/Retry or Stop listening is available. It uses browser-native Web Speech recognition with Australian English; the browser may process audio through its own speech service. No raw audio or transcripts are stored by Dojo Tracker; no paid API has been added.
 - Commands must begin with Sensei and match one of six phrases: start session, pause, resume, finish set, finish session, summary. No interim results or unprefixed speech are acted upon. The recognizer stops on hiding the page, stopping camera, leaving Workout, or disabling the option. It permits bounded reconnection after a normal end; permission/errors require manual retry. Manual workout controls and all existing exercise recognition and reports remain unchanged.
 - Safari/Home Screen speech recognition and camera permission persistence vary by iOS version; tested with simulated browser APIs, not an actual iPhone. Native support must be verified on device.
+
+## v0.7.3 — Voice diagnostics
+- With Sensei enabled, expand Voice diagnostics on Workout to see the browser's recognition starts, audio/sound/speech events, interim/final results, last recognised words, command match and error. Only final matching results execute commands. Browser events may be absent even when microphone access was granted; the display is not an independent microphone level meter.
+- Settings & utilities > Sensei voice commands > Voice-only test explicitly starts a single-utterance test with the camera stopped. This test does not execute commands and does not automatically restart. Compare results with Workout to isolate camera coexistence or installed-app issues.
+- Words are plain text in temporary in-memory UI only, never persisted, exported or logged. Clear when leaving the page, disabling Sensei, stopping the camera, or hiding the app. Recognition is provided by the browser and may use its external speech service. No new permissions beyond the optional speech recognition or fees. Exercise logic unchanged.
