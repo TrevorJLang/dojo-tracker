@@ -4,7 +4,7 @@ const $ = (id) => document.getElementById(id);
 const video = $("camera"), canvas = $("overlay"), ctx = canvas.getContext("2d");
 const STORAGE_KEY = "dojoTrackerSessionsV1";
 const DIAG_KEY = "dojoTrackerDiagnosticV3";
-const VERSION = "0.7.3";
+const VERSION = "0.7.4";
 const AUDIO_INTERVAL_KEY = "dojoTrackerAudioInterval";
 let audioInterval = 1;
 const STRICTNESS_KEY="dojoTrackerPushupStrictness", FAIL_AUDIO_KEY="dojoTrackerAnnounceFailures";
@@ -876,7 +876,7 @@ async function startCamera(automatic=false){
       if(!automatic)alert("Could not start camera tracking. Check camera permissions, internet and HTTPS. Details: "+e.message);
     }
   }finally{starting=false;$("cameraButton").disabled=false;$("settingsNav").disabled=!!session;
-    if(stream&&!cancelled()){senseiManualStop=false;senseiBlocked=false;startSensei();}else if(!stream)refreshSenseiBar();
+    if(stream&&!cancelled()){senseiManualStop=false;senseiBlocked=false;scheduleSensei(700);}else if(!stream)refreshSenseiBar();
   }
 }
 function detectLoop(){
@@ -996,7 +996,7 @@ function updateReportStatus(){
 }
 async function exportReport(){
   if(!lastReport)return;
-  const file=new File([JSON.stringify(lastReport,null,2)],"dojo-tracker-test-v073.json",{type:"application/json"});
+  const file=new File([JSON.stringify(lastReport,null,2)],"dojo-tracker-test-v074.json",{type:"application/json"});
   try{if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file],title:"Dojo Tracker test report"});return;}}catch(e){if(e.name==="AbortError")return;}
   const url=URL.createObjectURL(file),a=document.createElement("a");a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
 }
@@ -1056,14 +1056,16 @@ let autoCameraEnabled=savedOptIn(AUTO_CAMERA_KEY),senseiEnabled=savedOptIn(SENSE
 let senseiRecognizer=null,senseiRetryTimer=null,senseiStartTimer=null,senseiListening=false;
 let senseiManualStop=false,senseiBlocked=false,senseiRapidEnds=0,senseiStartedAt=0,senseiLastCommand="",senseiLastAt=0,lastFinishedForSensei=null;
 let senseiMessage="",senseiTestMode=false;
+let senseiInterimTimer=null;
+const SENSEI_STABLE_MS=1100;
 let senseiDiag=freshSenseiDiag();
-function freshSenseiDiag(){return {starts:0,audio:0,sound:0,speech:0,interim:0,final:0,ends:0,error:"—",heard:"—",match:"—",event:"Waiting",source:""};}
+function freshSenseiDiag(){return {starts:0,audio:0,sound:0,speech:0,interim:0,final:0,accepted:0,ends:0,error:"—",heard:"—",match:"—",event:"Waiting",source:""};}
 function clearSenseiDiagnostics(){senseiDiag=freshSenseiDiag();renderSenseiDiagnostics();}
 function renderSenseiDiagnostics(){
   // Use textContent rather than HTML for recognised words. Only ephemeral UI
   // state; do not put this into storage, diagnostics exports or console logs.
   const d=senseiDiag;
-  const summary="Recognition starts: "+d.starts+" · Audio: "+d.audio+" · Sound: "+d.sound+" · Speech: "+d.speech+" · Interim: "+d.interim+" · Final: "+d.final+" · Ends: "+d.ends;
+  const summary="Recognition starts: "+d.starts+" · Audio: "+d.audio+" · Sound: "+d.sound+" · Speech: "+d.speech+" · Interim: "+d.interim+" · Final: "+d.final+" · Accepted: "+d.accepted+" · Ends: "+d.ends;
   const text=summary+"\nLast event: "+d.event+"\nHeard: "+d.heard+"\nCommand: "+d.match+"\nError: "+d.error;
   for(const id of ["senseiLiveDiagnostic","senseiTestDiagnostic"]){$(id).textContent=text;}
 }
@@ -1072,7 +1074,7 @@ function senseiWords(transcript,final,command){
   senseiDiag[final?"final":"interim"]++;
   senseiDiag.heard=String(transcript??"").slice(0,220)||"(empty result)";
   senseiDiag.event=final?"Final speech result":"Interim speech result";
-  senseiDiag.match=final?(command?"Matched: "+command:"No command matched"):"Waiting for a final result";
+  senseiDiag.match=final?(command?"Matched: "+command:"No command matched"):(command?"Checking stable phrase: "+command:"Waiting for a complete command");
   renderSenseiDiagnostics();
 }
 const senseiConstructor=()=>window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -1091,8 +1093,9 @@ function refreshSenseiBar(){
   $("senseiListen").textContent=senseiListening||senseiRecognizer||senseiRetryTimer!==null?"Stop listening":senseiBlocked?"Retry":"Listen";
   $("senseiBar").setAttribute?.("data-listening",String(senseiListening));
 }
+function cancelSenseiInterim(){if(senseiInterimTimer!==null){clearTimeout(senseiInterimTimer);senseiInterimTimer=null;}}
 function stopSensei(message=""){
-  senseiTestMode=false;
+  cancelSenseiInterim();senseiTestMode=false;
   if(senseiRetryTimer!==null){clearTimeout(senseiRetryTimer);senseiRetryTimer=null;}
   if(senseiStartTimer!==null){clearTimeout(senseiStartTimer);senseiStartTimer=null;}
   const old=senseiRecognizer;senseiRecognizer=null;senseiListening=false;senseiMessage=message;
@@ -1138,14 +1141,24 @@ function executeSensei(command){
 function failSensei(message){
   senseiBlocked=true;stopSensei(message+(senseiTestMode?" — tap Test voice to retry":" — tap Retry"));
 }
+function scheduleSensei(delay=700){
+  if(!senseiEligible()||senseiManualStop||senseiBlocked||senseiRecognizer||senseiRetryTimer!==null)return;
+  senseiMessage="Sensei waiting for quiet…";refreshSenseiBar();
+  senseiRetryTimer=setTimeout(()=>{
+    senseiRetryTimer=null;
+    if(speechActive||feedbackQueue.length||pendingRep){scheduleSensei(500);return;}
+    startSensei();
+  },delay);
+}
 function startSensei(userGesture=false){
   if(userGesture){senseiBlocked=false;senseiManualStop=false;senseiRapidEnds=0;senseiMessage="";clearSenseiDiagnostics();}
   if(!senseiEligible()||senseiManualStop||senseiBlocked||senseiRecognizer||senseiRetryTimer!==null){refreshSenseiBar();return;}
+  if(!senseiTestMode&&(speechActive||feedbackQueue.length||pendingRep)){scheduleSensei(500);return;}
   const Recognition=senseiConstructor();
   if(!Recognition){refreshSenseiBar();return;}
   let r;
   try{
-    r=new Recognition();r.lang="en-AU";r.continuous=!senseiTestMode;r.interimResults=true;r.maxAlternatives=1;
+    r=new Recognition();r.lang="en-AU";r.continuous=false;r.interimResults=true;r.maxAlternatives=1;
     senseiDiag.source=senseiTestMode?"test":"workout";senseiDiag.event="Recognition requested";renderSenseiDiagnostics();
     senseiRecognizer=r;senseiMessage="Starting Sensei…";senseiStartedAt=Date.now();
     r.onstart=()=>{if(senseiRecognizer!==r)return;if(senseiStartTimer!==null){clearTimeout(senseiStartTimer);senseiStartTimer=null;}senseiListening=true;senseiStartedAt=Date.now();senseiMessage="Sensei listening";senseiEvent("starts","Recognition start event");refreshSenseiBar();};
@@ -1154,14 +1167,39 @@ function startSensei(userGesture=false){
     r.onspeechstart=()=>{if(senseiRecognizer===r)senseiEvent("speech","Speech detected");};
     r.onspeechend=()=>{if(senseiRecognizer===r){senseiDiag.event="Speech ended";renderSenseiDiagnostics();}};
     r.onnomatch=()=>{if(senseiRecognizer===r){senseiDiag.event="Browser returned no match";senseiDiag.match="No recognition match";renderSenseiDiagnostics();}};
+    let accepted=false,pendingCommand=null;
+    const accept=(command,source)=>{
+      if(accepted||senseiRecognizer!==r||!senseiEligible())return;
+      accepted=true;cancelSenseiInterim();senseiDiag.accepted++;
+      if(senseiTestMode){
+        senseiDiag.match="Matched: "+command+" (test only) — "+source;
+        renderSenseiDiagnostics();stopSensei("Test finished — review results.");return;
+      }
+      // Single utterance: detach before abort and before audible feedback.
+      // Re-arm after the speech queue has cleared.
+      senseiRapidEnds=0;stopSensei();
+      const acted=executeSensei(command);
+      senseiDiag.match=(acted?"Executed: ":"Matched but ignored: ")+command+" — "+source;
+      senseiDiag.event="Command accepted ("+source+")";
+      renderSenseiDiagnostics();scheduleSensei(900);
+    };
     r.onresult=event=>{
-      if(senseiRecognizer!==r||!senseiEligible())return;
+      if(accepted||senseiRecognizer!==r||!senseiEligible())return;
+      // A changed or extended transcript invalidates the previous candidate.
+      cancelSenseiInterim();pendingCommand=null;
       for(let i=event.resultIndex??0;i<event.results.length;i++){
         const result=event.results[i],transcript=result[0]?.transcript;
-        const command=result.isFinal?parseSenseiCommand(transcript):null;
+        const command=parseSenseiCommand(transcript);
         senseiWords(transcript,!!result.isFinal,command);
-        if(command&&senseiTestMode){senseiDiag.match="Matched: "+command+" (test only)";renderSenseiDiagnostics();break;}
-        if(command){const acted=executeSensei(command);senseiDiag.match=(acted?"Executed: ":"Matched but ignored: ")+command;renderSenseiDiagnostics();break;}
+        if(result.isFinal&&command){accept(command,"final");return;}
+        pendingCommand=result.isFinal?null:command;
+      }
+      if(pendingCommand){
+        const candidate=pendingCommand;
+        senseiInterimTimer=setTimeout(()=>{
+          senseiInterimTimer=null;
+          if(pendingCommand===candidate)accept(candidate,"stable interim");
+        },SENSEI_STABLE_MS);
       }
     };
     r.onerror=event=>{
@@ -1173,6 +1211,9 @@ function startSensei(userGesture=false){
     };
     r.onend=()=>{
       if(senseiRecognizer!==r)return;
+      // If the service ends before confirming an interim phrase, do not
+      // execute it early; the ordinary stability timer is deliberately cancelled.
+      cancelSenseiInterim();
       const lifetime=Date.now()-senseiStartedAt;
       if(senseiStartTimer!==null){clearTimeout(senseiStartTimer);senseiStartTimer=null;}
       senseiRecognizer=null;senseiListening=false;senseiEvent("ends","Recognition ended");
@@ -1181,7 +1222,7 @@ function startSensei(userGesture=false){
       senseiRapidEnds=lifetime<2500?senseiRapidEnds+1:0;
       if(senseiRapidEnds>=2){failSensei("Voice recognition stopped");return;}
       senseiMessage="Reconnecting Sensei…";refreshSenseiBar();
-      senseiRetryTimer=setTimeout(()=>{senseiRetryTimer=null;startSensei();},800);
+      scheduleSensei(800);
     };
     senseiStartTimer=setTimeout(()=>{if(senseiRecognizer===r&&!senseiListening){senseiDiag.error="start-timeout";senseiDiag.event="Recognition start timed out";renderSenseiDiagnostics();failSensei("Voice recognition did not start");}},8000);
     r.start();

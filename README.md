@@ -1,4 +1,4 @@
-# Dojo Tracker — v0.7.3
+# Dojo Tracker — v0.7.4
 
 This is an early, private-use Progressive Web App (PWA) prototype. It currently attempts camera-assisted push-up, squat and crunch repetition counting using MediaPipe Pose Landmarker.
 
@@ -130,3 +130,8 @@ Allow up to 2 degrees of projected hip-angle shortfall only if shoulder lift exc
 - With Sensei enabled, expand Voice diagnostics on Workout to see the browser's recognition starts, audio/sound/speech events, interim/final results, last recognised words, command match and error. Only final matching results execute commands. Browser events may be absent even when microphone access was granted; the display is not an independent microphone level meter.
 - Settings & utilities > Sensei voice commands > Voice-only test explicitly starts a single-utterance test with the camera stopped. This test does not execute commands and does not automatically restart. Compare results with Workout to isolate camera coexistence or installed-app issues.
 - Words are plain text in temporary in-memory UI only, never persisted, exported or logged. Clear when leaving the page, disabling Sensei, stopping the camera, or hiding the app. Recognition is provided by the browser and may use its external speech service. No new permissions beyond the optional speech recognition or fees. Exercise logic unchanged.
+
+## v0.7.4 — Sensei single-utterance listening
+- Try the camera-off single-utterance recognition mode on the workout screen as well. Let the camera and pose model settle and wait for queued audio feedback before starting or re-arming listening. Camera remains video-only.
+- Exact complete Sensei commands can be accepted on a final result or an unchanged interim result after 1.1 seconds; subsequent changed text cancels the pending candidate, and accepting a command ends that recognition instance to prevent duplicate execution. A recognised command can still be a speech-service misrecognition, so verify the audible feedback. The camera-off test matches without executing.
+- Subsequent listening is automatically re-armed after feedback. Stop listening, page visibility, errors and camera stop cancel pending recognition and command timers. No new service or fee. Exercise algorithms unchanged.
